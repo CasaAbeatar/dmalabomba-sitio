@@ -73,6 +73,7 @@ export const inv = {
   alertasResumen: () => leer('fx_inv_alertas_resumen'),
   valorizacion: () => leer('fx_inv_valorizacion'),
   mermas: (desde, hasta) => leer('fx_inv_mermas', { p_desde: desde, p_hasta: hasta }),
+  modeloPanel: () => leer('fx_inv_modelo_panel', {}),
   conteos: (ubicacion = null, estado = null, limite = 50) => leer('fx_inv_conteos', { p_ubicacion: ubicacion, p_estado: estado, p_limite: limite }),
   conteo: (id) => leer('fx_inv_conteo', { p_conteo: id }),
   equivalencias: (q = '', limite = 200) => leer('fx_inv_equivalencias', { p_q: q, p_limite: limite }),
