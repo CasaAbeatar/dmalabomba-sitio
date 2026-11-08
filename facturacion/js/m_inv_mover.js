@@ -143,11 +143,12 @@ async function seccionSalidas(ctx, pedido) {
   const alCambio = () => { if (vivo) cargar(); };
   document.addEventListener('inv:cambio', alCambio);
   const v = ventana({ titulo: 'Salidas y mermas', contenido: [
-    h('div.inv-ventana-cab', h('p', 'Registre lo que se usó (consumo), lo que se dañó o se botó (merma) y el porcionado. Siempre sale primero lo que vence primero.')),
+    h('div.inv-ventana-cab', h('p', 'Registre lo que se usó (consumo), lo que se dañó o se botó (merma) y el porcionado. Siempre sale primero lo que vence primero. Lo que descuenta solo el modelo de salida automática se ve en el cuarto botón.')),
     h('div.inv-acciones-grandes',
       h('button.btn.primario.grande', { type: 'button', onclick: () => formSalida(ctx, { tipo: 'merma' }) }, 'Registrar una merma'),
       h('button.btn.grande', { type: 'button', onclick: () => formSalida(ctx, { tipo: 'consumo' }) }, 'Registrar un consumo'),
-      h('button.btn.grande', { type: 'button', onclick: () => formPorcionar(ctx, {}) }, 'Porcionar')),
+      h('button.btn.grande', { type: 'button', onclick: () => formPorcionar(ctx, {}) }, 'Porcionar'),
+      ctx.esAdmin ? h('button.btn.grande', { type: 'button', onclick: async () => (await import('./m_inv_modelo.js')).abrir(ctx) }, 'Ver las salidas automáticas del modelo') : null),
     h('section.inv-grupo', h('h3', 'Salidas de hoy'), hoyLista),
     h('section.inv-grupo', h('h3', 'Mermas y vencimientos de este mes'), mes)],
   alCerrar: () => { vivo = false; quitarGrafico?.(); document.removeEventListener('inv:cambio', alCambio); } });

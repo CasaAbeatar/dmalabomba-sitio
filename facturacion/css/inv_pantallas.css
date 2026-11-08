@@ -65,3 +65,30 @@
 .inv-mc-nombre span { display: flex; flex-direction: column; min-width: 0; }
 .inv-mc-cant { display: flex; align-items: flex-end; gap: .5rem; flex: 0 1 15rem; }
 .inv-mc-resumen { font-weight: 600; margin: .4rem 0 .8rem; }
+
+/* Modelo de salidas (7 nov 2026) — prefijo inv-ms- */
+.inv-ms { display: flex; flex-direction: column; gap: 1.2rem; }
+.inv-ms section { display: flex; flex-direction: column; gap: .5rem; }
+.inv-ms-lista { display: flex; flex-direction: column; gap: .5rem; }
+.inv-ms-fila { padding: .7rem .8rem; border: 1px solid var(--borde, #d8d2c4); border-radius: .6rem; display: flex; flex-direction: column; gap: .3rem; }
+.inv-ms-fila p { margin: 0; }
+.inv-ms-tit { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; justify-content: space-between; }
+.inv-ms-graf { max-width: 100%; color: inherit; }
+.inv-ms-glos dt { font-weight: 700; margin-top: .6rem; }
+.inv-ms-glos dd { margin: .1rem 0 0; }
+.inv-ms-nota { border-top: 1px solid var(--borde, #d8d2c4); padding-top: .8rem; }
+
+.inv-ms h3 { margin: 0; font-size: 1.05rem; }
+.inv-ms h4 { margin: .4rem 0 0; font-size: .95rem; }
+.inv-ms p { margin: 0; }
+.inv-ms-hoy { gap: .35rem; }
+.inv-ms-datos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.inv-ms-datos li { display: flex; justify-content: space-between; gap: 1rem; padding: .4rem 0; border-bottom: 1px solid var(--borde, #d8d2c4); }
+.inv-ms-datos li > span { min-width: 0; }
+.inv-ms-tit .chip { margin-left: .3rem; }
+.inv-ms-glos { margin: 0; }
+
+.inv-ms-graf { overflow-x: auto; max-width: 760px; }
+.inv-ms-graf svg { min-width: 520px; }
+.inv-ms-datos li > strong { flex-shrink: 0; white-space: nowrap; }
+.inv-ms-graf svg { min-width: 440px; }
