@@ -74,7 +74,7 @@ export const MODULOS = [
   { id: 'emitidas', alias: ['facturas-emitidas'], titulo: 'Facturas emitidas', descripcion: 'Buscar facturas y tiquetes de cualquier fecha y ver si Hacienda los aceptó', grupo: 'admin', ruta: 'admin/facturas-emitidas', icono: 'emitidas', orden: 25, soloAdmin: true, cargar: () => import('./m_facturas_emitidas.js') },
   { id: 'contabilidad', alias: ['recepcion', 'contable', 'admin/contable'], titulo: 'Contabilidad', descripcion: 'Facturas de proveedores y respuesta a Hacienda, cuentas, asientos, IVA, formularios y estados', grupo: 'admin', ruta: 'admin/contabilidad', icono: 'libro', orden: 30, soloAdmin: true, insignia: insigniaContable, cargar: () => import('./m_contabilidad.js') },
   { id: 'inventarios', titulo: 'Inventarios', descripcion: 'Bodega central y locales: lo que entra, lo que sale y lo que vence', grupo: 'admin', ruta: 'admin/inventarios', icono: 'bodega', orden: 35, soloAdmin: true, insignia: insigniaInventarios, cargar: () => import('./m_inventarios.js') },
-  { id: 'bodega', titulo: 'Bodega', descripcion: 'Qué hay en cada local, mínimos propuestos, alertas de bajo mínimo y conteo físico', grupo: 'admin', ruta: 'admin/bodega', icono: 'bodega', orden: 36, soloAdmin: true, cargar: () => import('./m_bodega.js') },
+  { id: 'bodega', titulo: 'Bodega', descripcion: 'Qué hay en cada local, mínimos propuestos, alertas de bajo mínimo y conteo físico', grupo: 'admin', ruta: 'admin/bodega', icono: 'bodega', orden: 36, soloAdmin: true, dentroDe: 'inventarios', cargar: () => import('./m_bodega.js') },
   { id: 'usuarios', titulo: 'Usuarios', descripcion: 'Las personas que usan el sistema, su clave y quién ingresó', grupo: 'admin', ruta: 'admin/usuarios', icono: 'usuario', orden: 40, soloAdmin: true, insignia: insigniaUsuarios, cargar: () => import('./m_usuarios.js') },
   { id: 'numeracion', titulo: 'Numeración', descripcion: 'En qué modo está el sistema, qué número sigue y qué falta para facturar de verdad', grupo: 'admin', ruta: 'admin/numeracion', icono: 'numeracion', orden: 45, soloAdmin: true, cargar: () => import('./m_numeracion.js') },
   { id: 'pantalla_cliente', alias: ['pantalla-cliente'], titulo: 'Pantalla del cliente', descripcion: 'Emparejar la pantalla que mira el cliente y manejar la publicidad que se muestra', grupo: 'admin', ruta: 'admin/pantalla-cliente', icono: 'aviso', orden: 45.5, soloAdmin: true, cargar: () => import('./m_pantalla_cliente.js') },
@@ -88,7 +88,7 @@ export const MODULOS = [
 /* ---------- Consultas sobre el registro (las usa main.js) ---------- */
 const PADRE = { principal: 'inicio', admin: 'admin' };
 const ordenados = (l) => l.slice().sort((a, b) => (a.orden || 0) - (b.orden || 0));
-export const modulosDe = (grupo, app) => ordenados(MODULOS.filter((m) => m.grupo === grupo && (!m.soloAdmin || !app || app.admin)));
+export const modulosDe = (grupo, app) => ordenados(MODULOS.filter((m) => m.grupo === grupo && !m.dentroDe && (!m.soloAdmin || !app || app.admin)));
 export const hayModulo = (idORuta) => buscar(idORuta);
 export function buscar(clave) {
   const k = String(clave ?? '').replace(/^#\/?/, '').toLowerCase();

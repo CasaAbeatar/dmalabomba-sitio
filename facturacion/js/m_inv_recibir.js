@@ -8,6 +8,7 @@
 // Una factura que Contable o Hacienda rechazaron no se puede recibir (puede_recibir = false): solo se puede marcar «No es de inventario».
 import { h, money, money0, num, fechaHora, horaCorta, debounce, campoBusqueda, sumaDias } from './util.js';
 import { inv, cant, dinero } from './api_inventarios.js';
+import { cargarCssPantallas } from './inv_pantallas_css.js';
 import { debeGuardarAlias } from './invclave.js';
 import { revisarConversion, unidadReal } from './inv_sentido.js';
 const uFac = (l) => unidadReal(l.cantidad, l.unidad).unidad; // «Unid» con decimales es peso: se muestra y se usa como kg
@@ -121,6 +122,7 @@ const ORDENES = [['proveedor', 'Por proveedor'], ['recientes', 'Más recientes p
 const dm = (x) => { const d = ymdCR(x); return d ? d.split('-').reverse().slice(0, 2).join('/') : ''; };
 
 async function abrirLista(ctx) {
+  await cargarCssPantallas();
   const cat = ctx.cat;
   // Empresa única: la bodega y los proveedores son del grupo. La primera vez la lista muestra las facturas de las dos empresas; si la persona filtra por una, se recuerda.
   const propia = (cat.empresas || []).some((e) => e.id === ctx.app.socId) ? ctx.app.socId : null; // solo ordena los botones: la de la sesión va primero
@@ -130,8 +132,9 @@ async function abrirLista(ctx) {
     sociedad: empresaGuardada, q: String(g.q || ''), proveedor: String(g.proveedor || ''),
     estado: ESTADOS.some(([v]) => v === g.estado) ? g.estado : 'todas', orden: g.orden === 'recientes' || g.orden === 'lineas' ? g.orden : 'proveedor', sel: new Map(), mostrarL: 120,
     mostrar: Number(g.mostrar) >= PAGINA ? Number(g.mostrar) : PAGINA, datos: null, otra: null, otraVieja: true,
+    pp: { abierto: !!(g.pp && g.pp.abierto), q: String((g.pp && g.pp.q) || ''), orden: g.pp && g.pp.orden === 'antigua' ? 'antigua' : 'proveedor' }, // «Pendiente desde octubre, por proveedor»
   };
-  const persistir = () => guardarLista({ sociedad: est.sociedad || 'todas', q: est.q, proveedor: est.proveedor, estado: est.estado, orden: est.orden, mostrar: est.mostrar });
+  const persistir = () => guardarLista({ sociedad: est.sociedad || 'todas', q: est.q, proveedor: est.proveedor, estado: est.estado, orden: est.orden, mostrar: est.mostrar, pp: est.pp });
   let vivo = true, seq = 0;
   const buscar = h('input.campo', { type: 'search', placeholder: 'Proveedor, cédula, número o artículo', 'aria-label': 'Buscar factura por recibir', autocomplete: 'off', value: est.q });
   const filtroEmp = h('div.inv-segmento.rc-seg', { role: 'group', 'aria-label': 'De qué empresa' });
@@ -145,11 +148,54 @@ async function abrirLista(ctx) {
   const lista = h('div.inv-fac-lista.rc-lista', cargando('Buscando facturas por recibir…'));
   const resumen = h('p.rc-resumen', { 'aria-live': 'polite' });
   const otraNota = h('div.inv-otra-nota');
+  /* ---- Pendiente desde el 1 de octubre, por proveedor y antigüedad (fx_inv_pendiente_por_proveedor). Solo para ver y abrir facturas: no recibe nada.
+     La lista de abajo trae desde el corte de recepción; esta sección muestra TODO lo que sigue sin decidir desde octubre. Su filtro, su orden y si está abierta se conservan al volver. ---- */
+  const pp = (() => {
+    const cuerpo = h('div.rc-pp-cuerpo');
+    const q = h('input.campo', { type: 'search', placeholder: 'Buscar proveedor', 'aria-label': 'Buscar proveedor entre lo pendiente desde octubre', autocomplete: 'off', value: est.pp.q });
+    const ord = h('select.campo', { 'aria-label': 'Cómo ordenar los proveedores', onchange: () => { est.pp.orden = ord.value; persistir(); pintarPP(); } },
+      h('option', { value: 'proveedor' }, 'Proveedor, de la A a la Z'), h('option', { value: 'antigua' }, 'Primero el de la factura más antigua'));
+    ord.value = est.pp.orden;
+    const resumenPP = h('span.rc-pp-res', 'cargando…');
+    const det = h('details.rc-pp', { open: est.pp.abierto },
+      h('summary', h('strong', 'Pendiente desde el 1 de octubre, por proveedor'), resumenPP),
+      h('div.rc-pp-filtros', h('label.etq.rc-filtro', h('span', 'Buscar'), q), h('label.etq.rc-filtro', h('span', 'Orden'), ord)),
+      cuerpo);
+    let datos = null, cargando1 = false;
+    async function cargarPP() {
+      if (cargando1) return; cargando1 = true;
+      try { datos = await inv.pendientePorProveedor(est.sociedad); pintarPP(); }
+      catch (e) { poner(cuerpo, falla(e, () => { cargando1 = false; cargarPP(); }, 'No se pudo traer lo pendiente por proveedor')); }
+      finally { cargando1 = false; }
+    }
+    function pintarPP() {
+      if (!datos) return;
+      const r = datos.resumen || {};
+      poner(resumenPP, ' ' + plural(r.lineas || 0, 'línea', 'líneas') + ' en ' + plural(r.facturas || 0, 'factura', 'facturas') + ' de ' + plural(r.proveedores || 0, 'proveedor', 'proveedores') + ' · ' + money0(r.importe_sin_iva_crc || 0) + ' sin IVA' + (r.mas_antigua ? ' · la más antigua: ' + dma(r.mas_antigua) : ''));
+      const buscado = norm(q.value);
+      let provs = (datos.proveedores || []).filter((x) => !buscado || norm(x.nombre).includes(buscado));
+      provs = [...provs].sort((a, b) => est.pp.orden === 'antigua' ? String(a.mas_antigua).localeCompare(String(b.mas_antigua)) || String(a.nombre).localeCompare(String(b.nombre), 'es') : String(a.nombre).localeCompare(String(b.nombre), 'es'));
+      poner(cuerpo, provs.length ? provs.map((x) => h('details.rc-pp-prov',
+        h('summary', h('strong.rc-pp-nom', proveedorTxt(x.nombre)), h('span.rc-pp-datos', plural(x.facturas, 'factura', 'facturas') + ' · ' + plural(x.lineas, 'línea', 'líneas') + ' · ' + money0(x.importe_sin_iva_crc) + ' sin IVA'),
+          h('span.rc-pp-ant', 'La más antigua: ' + dma(x.mas_antigua) + ' (hace ' + plural(x.dias, 'día', 'días') + ')')),
+        h('ul.rc-pp-facs', (x.detalle || []).map((f) => h('li',
+          h('span.rc-pp-fac', 'N.° ' + numFactura(f.consecutivo) + ' · ' + dma(f.fecha) + ' · hace ' + plural(f.dias, 'día', 'días') + (est.sociedad ? '' : ' · ' + f.sociedad)),
+          h('span.tenue', plural(f.lineas, 'línea', 'líneas')), h('span.cifra', money0(f.importe_sin_iva_crc)),
+          f.rechazada ? h('span.chip.mal', 'Rechazada') : f.anterior_al_corte ? h('span.chip', 'Antes del corte de recepción') : null,
+          h('button.btn.chico', { type: 'button', onclick: () => abrirFactura(ctx, f.clave) }, 'Abrir')))))) : vacio('Ningún proveedor coincide con lo que escribió.'));
+    }
+    q.addEventListener('input', debounce(() => { est.pp.q = q.value.trim(); persistir(); pintarPP(); }, 250));
+    det.addEventListener('toggle', () => { est.pp.abierto = det.open; persistir(); if (det.open && !datos) { poner(cuerpo, cargando('Buscando lo pendiente por proveedor…')); cargarPP(); } });
+    const alCambioPP = () => { if (!vivo) { document.removeEventListener('inv:cambio', alCambioPP); return; } datos = null; if (det.open) cargarPP(); };
+    document.addEventListener('inv:cambio', alCambioPP);
+    if (est.pp.abierto) { poner(cuerpo, cargando('Buscando lo pendiente por proveedor…')); cargarPP(); } else { poner(cuerpo, cargando('Se carga al abrir esta sección…')); resumenPP.textContent = ' toque para ver las facturas pendientes de octubre y noviembre'; }
+    return { el: det };
+  })();
   const campo = (txt, ctl) => h('label.etq.rc-filtro', h('span', txt), ctl);
   const contenido = [
     h('div.rc-filtros', filtroEmp,
       h('div.rc-filtros-fila', h('label.etq.inv-buscar.rc-filtro.rc-f-buscar', h('span', 'Buscar'), campoBusqueda(buscar, () => { est.q = ''; est.mostrar = PAGINA; persistir(); cargar(); })), campo('Proveedor', selProv), campo('Semáforo', selEstado), campo('Orden', selOrden))),
-    resumen, otraNota, deshechos, lista];
+    resumen, otraNota, deshechos, pp.el, lista];
   const alCambio = () => { if (vivo) { est.otraVieja = true; cargar(); } };
   ventana({ titulo: 'Por recibir', contenido, alCerrar: () => { vivo = false; document.removeEventListener('inv:cambio', alCambio); } }).el.classList.add('rc-vent');
   document.addEventListener('inv:cambio', alCambio);
@@ -460,6 +506,7 @@ export function pedirIgnorar(ctx, f, lineas, alTerminar) {
    Ventana de una factura: recibir sus líneas
    ===================================================================================================================== */
 export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas = false, soloLineas = null, alRecibir = null, alFin = null } = {}) {
+  await cargarCssPantallas();
   let autoRecibir = recibirSugeridas;
   let silencioso = recibirSugeridas; // «Recibir las N líneas seguras» desde la lista: no se abre la ventana salvo que algo necesite revisarse
   const cat = ctx.cat;
@@ -791,12 +838,13 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
     const leidoNom = h('strong.rc-leido-nom'), leidoPres = h('span.rc-leido-pres'), leidoFac = h('small.rc-leido-fac'), leidoPdf1 = h('small.rc-leido-pdf.rc-leido-pdf1'), leidoPdf2 = h('small.rc-leido-pdf');
     const cantL1 = h('strong.rc-cant-l1'), cantL2 = h('small.rc-cant-l2');
     const destL1 = h('strong.rc-dest-l1'), destL2 = h('small.rc-dest-l2');
+    const destAviso = h('small.rc-dest-aviso', { role: 'status' }); // destino sugerido por la categoría; si se escoge otro, avisa sin bloquear
     const celdaAcc = h('div.rc-c-acc');
     const filaEl = h('div.rc-fila',
       h('div.rc-c-sem', semPunto, semPalabra),
       h('div.rc-c-leido', h('div.rc-leido-l1', leidoNom, leidoPres), leidoFac, leidoPdf1, leidoPdf2),
       h('div.rc-c-cant', cantL1, cantL2),
-      h('div.rc-c-dest', destL1, destL2),
+      h('div.rc-c-dest', destL1, destL2, destAviso),
       celdaAcc);
     // Botones de acción: «Recibir esta línea» (una sola línea, una sola clave), «No es de inventario» (un toque) y «Cambiar» (abre la fila de una verde)
     const btnUna = h('button.btn.rc-recibir-una', { type: 'button' }, 'Recibir esta línea');
@@ -889,6 +937,19 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
       destL1.textContent = nombreRubro() || (sug.no_inventario ? 'No es de inventario (sugerido)' : 'Falta escoger el rubro');
       destL1.classList.toggle('falta', !nombreRubro() && !sug.no_inventario);
       destL2.textContent = [GRUPOS[g] || '', donde].filter(Boolean).join(' · ') || ' ';
+      pintarDestinoSugerido();
+    }
+    // El destino por norma sale de la categoría del artículo (fact.inv_categorias.entrada, la misma columna que usa la base para sugerir): bebidas, helados, pulpería, medicinas, snacks, galletas y caramelos a Local Soda; el resto a Bodega central.
+    // Si la persona escoge otro lugar no se le impide nada: solo se le dice cuál era el sugerido y se le ofrece volver a él con un toque.
+    function pintarDestinoSugerido() {
+      const sugerido = art ? ubicacionPorOmision(art) : '';
+      destAviso.replaceChildren(); destAviso.className = 'rc-dest-aviso'; destAviso.hidden = !(sugerido && ubic.value);
+      if (destAviso.hidden) return;
+      const nomUb = (id) => (cat.ubicaciones || []).find((u) => u.id === id)?.nombre || 'otro lugar';
+      if (ubic.value === sugerido) { destAviso.classList.add('ok'); destAviso.textContent = 'Destino sugerido por su categoría: ' + nomUb(sugerido) + '.'; return; }
+      destAviso.classList.add('distinto');
+      destAviso.append('Esta categoría se guarda por norma en ' + nomUb(sugerido) + ' y usted escogió ' + nomUb(ubic.value) + '. Puede dejarlo así. ',
+        h('button.btn.chico.rc-dest-volver', { type: 'button', onclick: () => { ubic.value = sugerido; ubic.dispatchEvent(new Event('change')); } }, 'Usar ' + nomUb(sugerido)));
     }
     function pintarAccion() {
       const principal = sem.nivel === 'verde' ? btnCambiar : (sem.nivel === 'rojo' && sug.no_inventario) ? ignorarBtn : btnUna;
