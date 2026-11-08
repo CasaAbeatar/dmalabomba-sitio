@@ -225,8 +225,9 @@ async function abrirLista(ctx) {
     if (!est.datos) poner(lista, cargando('Buscando facturas por recibir…'));
     try {
       const pedirOtra = est.sociedad && est.otraVieja;
-      const [d, otra] = await Promise.all([inv.pendientes(est.sociedad, est.q, 100), pedirOtra ? inv.pendientes(null, '', 1).catch(() => null) : Promise.resolve(undefined)]);
+      const [d, otra, nt] = await Promise.all([inv.pendientes(est.sociedad, est.q, 100), pedirOtra ? inv.pendientes(null, '', 1).catch(() => null) : Promise.resolve(undefined), inv.notasProveedor('por_revisar', 300).catch(() => null)]);
       if (!vivo || mia !== seq) return;
+      est.notasDe = mapaNotas(nt); // si no se pudieron traer, simplemente no se avisa en la lista (el detalle de cada factura las muestra igual)
       if (pedirOtra) { est.otra = otra; est.otraVieja = !otra; }
       est.datos = d; pintar(); pintarOtra();
     } catch (e) {
@@ -251,6 +252,16 @@ async function abrirLista(ctx) {
   }
   // Seguras: las verdes y la comida preparada o suministro con rubro sugerido (entran por su valor: no hay conversión que revisar)
   const esSegura = (l) => { const n = nivelRapido(l); const sg = l.sugerencia || {}; return n === 'verde' || (n === 'ambar' && !!sg.categoria_id && grupoDeRubro(sg.categoria_id) !== 'unitario' && sg.fuente !== 'servicio'); };
+  // Facturas que tienen una nota del proveedor por revisar (la nota trae su factura, o sus facturas candidatas si todavía no está ligada)
+  function mapaNotas(r) {
+    const m = new Map();
+    ((r && r.notas) || []).forEach((n) => {
+      const claves = n.factura_clave ? [n.factura_clave] : (n.candidatas || []).filter((c) => Number(c.coincidencias) > 0).map((c) => c.clave);
+      claves.forEach((k) => { if (!m.has(k)) m.set(k, []); m.get(k).push(n); });
+    });
+    return m;
+  }
+  const notasDeFactura = (clave) => (est.notasDe && est.notasDe.get(clave)) || [];
   const infoFactura = (f) => {
     const ls = (f.lineas || []).filter(pendiente), puede = f.puede_recibir !== false;
     const niv = { verde: 0, ambar: 0, rojo: 0 };
@@ -434,7 +445,7 @@ async function abrirLista(ctx) {
         conProveedor ? h('strong.rc-fac-prov', proveedorTxt(f.proveedor_nombre)) : null,
         h('span.rc-fac-doc', 'N.° ' + numFactura(f.consecutivo) + ' · ' + cuando)),
       conEmpresa ? h('span.rc-fac-emp', empresaChip(f.sociedad_nombre, f.sociedad_codigo)) : null,
-      h('span.rc-fac-estado', h('span.rc-fac-lineas', plural(inf.n, 'línea', 'líneas')),
+      h('span.rc-fac-estado', h('span.rc-fac-lineas', plural(inf.n, 'línea', 'líneas')), notasDeFactura(f.clave).length ? h('span.chip.espera', { title: 'Revise la nota antes de recibir: si anula la factura, no la reciba' }, 'Tiene una nota del proveedor por revisar') : null,
         inf.puede ? h('span.rc-pills', pill('verde', inf.niv.verde, 'verde', 'verdes'), pill('ambar', inf.niv.ambar, 'ámbar', 'ámbar'), pill('rojo', inf.niv.rojo, 'roja', 'rojas')) : h('span.chip.mal.rc-fac-rech', ec.texto || 'Rechazada, no entra')),
       h('span.rc-fac-total.cifra', { title: 'Total con IVA' }, money0(f.total)),
       h('div.rc-fac-acc', botones)),
@@ -608,6 +619,9 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
           // Lo mismo que le dice Contable antes de rechazar (m_recepcion.js): rechazar no mueve la bodega
           lineas.some((l) => l.estado === 'recibida') ? h('p', 'Lo que ya se recibió sigue en la bodega: rechazar la factura en Contable no lo saca. Para corregirlo, use «Deshacer la recepción» en cada línea (solo una persona administradora, y solo si ese lote todavía no se ha tocado) o registre una salida como «Devolución a proveedor», en «Salidas y mermas».') : null)
         : (f.aviso || ec.aviso) ? aviso('espera', h('p', f.aviso || ec.aviso)) : null,
+      pend.length && (d.notas_proveedor || []).some((n) => n.estado === 'por_revisar')
+        ? aviso('espera', h('p', h('strong', 'Esta factura tiene una nota del proveedor por revisar: '), d.notas_proveedor.filter((n) => n.estado === 'por_revisar').map((n) => tipoDocTxt(n.tipo) + ' N.° ' + numFactura(n.consecutivo) + ' del ' + dma(n.fecha)).join('; ') + '. Revísela antes de recibir: si anula la factura, no la reciba. Si la anula y ya no hace falta, márquela «No es de inventario».'),
+            h('button.btn.chico', { type: 'button', onclick: () => ctx.abrir('notas') }, 'Abrir Notas de proveedor')) : null,
       pend.length ? h('section.inv-grupo.rc-lineas', h('h3', 'Líneas por recibir', h('span.inv-cuenta', String(pend.length))),
         h('div.rc-barra',
           puede ? btnRecibir : null,
