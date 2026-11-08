@@ -48,17 +48,18 @@ const TITULOS = { '01': 'FACTURA ELECTRÓNICA', '02': 'NOTA DE DÉBITO ELECTRÓN
 const NOMBRE_DOC = { '01': 'Factura electrónica', '02': 'Nota de débito electrónica', '03': 'Nota de crédito electrónica', '04': 'Tiquete electrónico' };
 
 // Textos publicados en el sitio de Grupo DMA La Bomba (dmalabomba-sitio/index.html), reutilizados tal cual.
-const CONTACTO = { correo: 'contacto@dmalabomba.com', instagram: '@sodaypolloslabomba' };
+const CONTACTO = { instagram: '@sodaypolloslabomba' };
 const MARCA = {
   soda: {
-    web: 'www.sodalabomba.com', facebook: 'Soda La Bomba',
+    correo: 'contacto@sodalabomba.com', web: 'www.sodalabomba.com', facebook: 'Soda La Bomba',
     historia: 'Soda La Bomba abrió el 30 de septiembre de 2012 con un solo local pequeño. A fuerza de trabajo y visión de familia fue creciendo, y hoy atiende las 24 horas con un equipo de más de 30 personas. Seguimos creciendo.',
     lema: 'Comida de soda, abierta las 24 horas.',
   },
   pollos: {
-    web: 'www.polloslabomba.com', facebook: 'Pollos La Bomba y Papea',
+    correo: 'contacto@polloslabomba.com', web: 'www.polloslabomba.com', facebook: 'Pollos La Bomba y Papea',
     historia: null, // el sitio no tiene una historia propia de Pollos La Bomba: se usa solo su descripción
-    lema: 'El mejor pollo al mejor precio, de la familia de Soda La Bomba.',
+    lema: 'El mejor pollo al mejor precio.',
+    propia: true, // empresa con cédula jurídica propia: no se presenta como parte de Soda ni de DMA
   },
 };
 
@@ -69,7 +70,15 @@ const AJUSTES_CLAVE = 'fx_impresion';
 const DEFECTO = { papel: 80, copias: 1, auto: false, formato: 'tiquete', hoja: 'carta', modo: 'auto' };
 // El tiquete se entrega en el mismo acto de la venta (Res. MH-DGT-RES-0027-2024, art. 5). Por eso, mientras el aparato no haya guardado
 // su propia opción, la impresión automática viene encendida en computadora y tableta (pantalla de más de 700 px) y apagada en celular.
-const esCelular = () => { try { return window.matchMedia('(max-width:700px)').matches; } catch { return false; } };
+// 6 nov 2026: la impresión automática al cobrar viene encendida solo en computadora (incluida la de Windows con pantalla táctil). En celular y tableta (Android, iPhone, iPad) viene apagada y el tiquete se imprime con el botón.
+const esCelular = () => {
+  try {
+    const ua = navigator.userAgent || '';
+    if (/Android|iPhone|iPad|iPod/i.test(ua)) return true;
+    if (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1) return true; // iPad que se presenta como Mac
+    return window.matchMedia('(max-width:700px)').matches;
+  } catch { return false; }
+};
 const CSS_URL = new URL('../css/imprimir.css', import.meta.url).href;
 const FUENTES_URL = 'https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap';
 
@@ -222,6 +231,17 @@ const UNIDAD_LLANA = { Unid: 'Unidad', Sp: 'Servicio', Spe: 'Servicio', Os: 'Ser
 const unidadDeLinea = (l) => { const u = String(l?.unidad ?? '').trim() || (l?.es_servicio ? 'Sp' : 'Unid'); return UNIDAD_LLANA[u] || u; };
 // Código de referencia de una nota o de un reemplazo, con la descripción oficial (Anexos v4.4, nota 9)
 const DESC_REF = { '01': 'Anula documento de referencia', '02': 'Corrige monto', '04': 'Referencia a otro documento', '06': 'Devolución de mercancía', '07': 'Sustituye comprobante electrónico', '13': 'Anula documento de referencia por error material', '14': 'Corrige monto por error material', '15': 'Sustituye comprobante electrónico por error material', '16': 'Sustituye comprobante electrónico rechazado' };
+// Descuento de una línea (columna venta_lineas.descuento, que también viaja en lineas_snapshot). El total de la línea ya viene rebajado; el monto del descuento es la
+// diferencia con cantidad por precio. Una línea sin descuento devuelve null y su impresión queda igual que antes.
+function descuentoDe(l) {
+  const d = l && l.descuento;
+  if (!d || typeof d !== 'object' || !(Number(d.porcentaje) > 0)) return null;
+  const monto = r2(r2(Number(l.cantidad) * Number(l.precio_final)) - (Number(l.total_linea) || 0));
+  const p = String(Number(d.porcentaje)).replace('.', ',');
+  return { monto, texto: Number(d.porcentaje) >= 100 ? 'Cortesía 100 %' : 'Descuento ' + p + ' %' };
+}
+const totalDescuentos = (lineas) => r2(lineas.reduce((a, l) => a + (descuentoDe(l)?.monto || 0), 0));
+
 // Qué dice el bloque de referencia de una nota de crédito o de débito. Lo que sale de la base manda: codigo_nombre (descripción oficial) y nombre_simple («Devolución», «Corrección de monto», «Anulación total»...).
 // Sin esas llaves queda como antes: una nota de crédito sin código se lee como anulación (código 01).
 function referenciaNota(m) {
@@ -298,18 +318,26 @@ export function modeloPrefactura(r, soc) {
 /* ------------------------------------------------------------------ logos */
 
 const logos = new Map();
-function logoDataUri(codigo) {
+function logoDataUri(codigo, horizontal = false) {
   const k = codigo === 'pollos' ? 'pollos' : 'soda';
-  if (!logos.has(k)) {
-    logos.set(k, (async () => {
+  const id = k + (horizontal ? '-h' : '');
+  if (!logos.has(id)) {
+    logos.set(id, (async () => {
       try {
+        if (horizontal) {
+          const r = await fetch(new URL(`../img/logo-${k}-horizontal.png`, import.meta.url));
+          if (!r.ok) throw new Error('sin logo');
+          const b = new Uint8Array(await r.arrayBuffer()); let bin = '';
+          for (let i = 0; i < b.length; i += 8192) bin += String.fromCharCode(...b.subarray(i, i + 8192));
+          return 'data:image/png;base64,' + btoa(bin);
+        }
         const r = await fetch(new URL(`../img/logo-${k}.svg`, import.meta.url));
         if (!r.ok) throw new Error('sin logo');
         return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(await r.text());
       } catch { return null; }
     })());
   }
-  return logos.get(k);
+  return logos.get(id);
 }
 
 /* ------------------------------------------------------------------ dibujo: tiquete térmico */
@@ -352,14 +380,14 @@ function nodoTiquete(m, { papel, logo, copia }) {
     raiz.append(h('div.dato', 'Cuenta para revisar con el cliente'));
   } else {
     // Tipo de documento (el título), consecutivo y clave juntos (Anexos v4.4, nota 1)
-    raiz.append(h('div.etq-chica', 'Consecutivo'), h('div.mono', m.consecutivo));
+    raiz.append(h('div.etq-chica', 'Consecutivo'), h('div.mono.consec-caja', m.consecutivo)); // en recuadro negro y letra un poco mayor para encontrarlo rápido
     raiz.append(h('div.etq-chica', 'Clave numérica'), ...partir(m.clave, 25).map((p) => h('div.mono', p)));
   }
   raiz.append(fila('Fecha', fechaLinea(m.fecha)));
-  if (m.venta?.numero) raiz.append(fila(pre ? 'Cuenta' : 'Venta', m.venta.numero));
+  if (pre && m.venta?.numero) raiz.append(fila('Cuenta', m.venta.numero)); // el número de venta no sale en el tiquete ni en la factura (decisión de Emil, 4 nov 2026)
   if (m.venta?.prefactura_numero && pre) raiz.append(fila('Prefactura N.°', m.venta.prefactura_numero));
   if (pre && Number(m.venta?.prefactura_revision) > 1) raiz.append(fila('Revisión', String(Number(m.venta.prefactura_revision))));
-  if (m.venta?.tipo_servicio) raiz.append(fila('Servicio', TIPOS_SERVICIO[m.venta.tipo_servicio] || m.venta.tipo_servicio));
+  if (pre && m.venta?.tipo_servicio) raiz.append(fila('Servicio', TIPOS_SERVICIO[m.venta.tipo_servicio] || m.venta.tipo_servicio));
   if (m.venta?.referencia) raiz.append(fila('Referencia', m.venta.referencia));
   if (!pre) raiz.append(fila('Condición de venta', 'Contado'), fila('Moneda', 'Colón (CRC)'));
   if (nota && m.original) {
@@ -389,12 +417,14 @@ function nodoTiquete(m, { papel, logo, copia }) {
   for (const l of m.lineas) {
     raiz.append(h('div.lin',
       h('div.d', l.descripcion || ''),
-      h('div.q', h('span', pre ? `${num(l.cantidad)} x ${money(l.precio_final)}` : `${num(l.cantidad)} ${unidadDeLinea(l)} x ${money(l.precio_final)}`), h('b', money(l.total_linea))),
+      h('div.q', h('span', `${num(l.cantidad)} x ${money(l.precio_final)}`), h('b', money(l.total_linea))),
+      descuentoDe(l) ? h('div.q.desc-lin', h('span', descuentoDe(l).texto), h('b', '- ' + money(descuentoDe(l).monto))) : null,
       tarifaDeLinea(l).pct !== 13 ? h('div.iva-lin', etiquetaIva(tarifaDeLinea(l).pct, tarifaDeLinea(l).codigo)) : null,
       l.exoneracion ? h('div.iva-lin', textoExoneracion(l)) : null,
       l.nota ? h('div.nota', l.nota) : null));
   }
   raiz.append(linea('doble'));
+  if (totalDescuentos(m.lineas) > 0) raiz.append(fila('Descuentos ya restados', '- ' + money(totalDescuentos(m.lineas))));
   if (pre) raiz.append(fila('Subtotal sin IVA', money(m.subtotal)));
   else {
     // Mercancías y servicios, gravados y exentos; después el precio neto de venta (no hay descuentos, así que es la suma de lo anterior)
@@ -406,7 +436,7 @@ function nodoTiquete(m, { papel, logo, copia }) {
   for (const f of m.desglose) raiz.append(fila(pre ? f.etq : f.etqTarifa, money(f.iva)));
   if (m.exonerado > 0) raiz.append(fila('IVA exonerado (no se cobra)', money(m.exonerado)));
   raiz.append(h('div.fila-tq.total', h('span', nc ? 'TOTAL ACREDITADO' : 'TOTAL'), h('span.v', money(m.total))));
-  if (m.pagos.length) {
+  if (m.pagos.length && (m.tipo === '02' || m.tipo === '03')) { // tiquetes y facturas: sin pagos, recibido ni vuelto; las notas conservan cómo se devuelve o se paga
     raiz.append(linea());
     raiz.append(h('div.etq-chica', etiquetaPagos(m)));
     for (const p of m.pagos) {
@@ -457,8 +487,7 @@ function nodoCarta(m, { logo, copia }) {
     h('div.ct-etq', 'Emisor'),
     h('div.ct-fuerte', m.soc.comercial),
     m.soc.razon && m.soc.razon.toUpperCase() !== m.soc.comercial.toUpperCase() ? h('div', m.soc.razon) : null,
-    h('div', 'Cédula jurídica ' + m.soc.cedula),
-    m.soc.tel ? h('div', 'Teléfono ' + m.soc.tel) : null,
+    h('div', 'Cédula jurídica ' + m.soc.cedula + (m.soc.tel ? '  ·  Teléfono ' + m.soc.tel : '')),
     m.soc.correo ? h('div', m.soc.correo) : null,
     m.soc.dir ? h('div', m.soc.dir) : null);
   const c = m.cliente;
@@ -467,16 +496,13 @@ function nodoCarta(m, { logo, copia }) {
     c ? h('div.ct-fuerte', c.nombre) : h('div.ct-fuerte', 'Consumidor final'),
     c?.comercial ? h('div', c.comercial) : null,
     c?.ident ? h('div', (c.tipoId || 'Identificación') + ' ' + c.ident) : null,
-    c?.correo ? h('div', c.correo) : null,
-    c?.tel ? h('div', 'Teléfono ' + c.tel) : null,
+    c?.correo || c?.tel ? h('div', [c.correo, c.tel ? 'Teléfono ' + c.tel : ''].filter(Boolean).join('  ·  ')) : null,
     c?.dir ? h('div', c.dir) : null,
     !c ? h('div.ct-tenue', 'Sin datos del cliente') : null);
   raiz.append(h('div.ct-dos', emisor, cliente));
 
   // Datos de la venta
-  const meta = [['Condición de venta', 'Contado'], ['Moneda', 'Colón costarricense (CRC)']];
-  if (m.venta?.numero) meta.unshift(['Venta', m.venta.numero]);
-  if (m.venta?.tipo_servicio) meta.push(['Servicio', TIPOS_SERVICIO[m.venta.tipo_servicio] || m.venta.tipo_servicio]);
+  const meta = [['Condición de venta', 'Contado'], ['Moneda', 'Colón costarricense (CRC)']]; // sin «Venta» ni «Servicio» (decisión de Emil, 4 nov 2026)
   if (m.venta?.referencia) meta.push(['Referencia', m.venta.referencia]);
   raiz.append(h('div.ct-meta', meta.map(([a, b]) => h('div', h('span.ct-etq', a), h('b', b)))));
 
@@ -498,14 +524,11 @@ function nodoCarta(m, { logo, copia }) {
 
   // Líneas
   raiz.append(h('table.ct-tabla',
-    h('thead', h('tr', h('th', 'CABYS'), h('th', 'Descripción'), h('th', 'Unidad'), h('th.der', 'Cant.'), h('th.der', 'Precio unit.'), h('th.der', 'IVA'), h('th.der', 'Total'))),
+    h('thead', h('tr', h('th', 'Descripción'), h('th.der', 'Cant.'), h('th.der', 'Precio unit.'), h('th.der', 'Total'))),
     h('tbody', m.lineas.map((l) => h('tr',
-      h('td.cod', l.cabys || ''),
-      h('td', h('div', l.descripcion || ''), l.exoneracion ? h('div.ct-tenue', textoExoneracion(l)) : null, l.nota ? h('div.ct-tenue', l.nota) : null),
-      h('td.uni', unidadDeLinea(l)),
+      h('td', h('div', l.descripcion || ''), descuentoDe(l) ? h('div.ct-tenue', descuentoDe(l).texto + ': - ' + money(descuentoDe(l).monto)) : null, l.exoneracion ? h('div.ct-tenue', textoExoneracion(l)) : null, l.nota ? h('div.ct-tenue', l.nota) : null),
       h('td.der', num(l.cantidad)),
       h('td.der', money(l.precio_final)),
-      h('td.der', (tarifaDeLinea(l).pct ? num(tarifaDeLinea(l).pct, 2) + '%' : tarifaDeLinea(l).codigo === '10' || !tarifaDeLinea(l).codigo ? 'Exento' : '0%')),
       h('td.der', money(l.total_linea)))))));
   raiz.append(h('div.ct-nota-precio', 'Los precios unitarios y los totales de cada línea incluyen el IVA.'));
 
@@ -519,12 +542,15 @@ function nodoCarta(m, { logo, copia }) {
     }
   } else pagos.append(h('div.ct-tenue', 'Sin pagos registrados'));
   const tot = h('div.ct-totales',
+    totalDescuentos(m.lineas) > 0 ? h('div.ct-fila', h('span', 'Descuentos ya restados de cada línea'), h('span.v', '- ' + money(totalDescuentos(m.lineas)))) : null,
     (m.tipos || []).map((t) => h('div.ct-fila', h('span', t.etq), h('span.v', money(t.monto)))),
     h('div.ct-fila.neto', h('span', 'Precio neto de venta (sin IVA)'), h('span.v', money(m.subtotal))),
     m.desglose.map((f) => h('div.ct-fila', h('span', f.etqLarga), h('span.v', money(f.iva)))),
     m.exonerado > 0 ? h('div.ct-fila', h('span', 'IVA exonerado (no se cobra)'), h('span.v', money(m.exonerado))) : null,
     h('div.ct-fila.gran', h('span', nc ? 'Total acreditado' : 'Total'), h('span.v', money(m.total))));
-  raiz.append(h('div.ct-cierre', pagos, tot));
+  // Facturas y tiquetes: no se imprimen los pagos (ni recibido ni vuelto), solo el total. Las notas de crédito y de débito conservan cómo se devuelve o se paga la diferencia.
+  const conPagos = m.tipo === '02' || m.tipo === '03';
+  raiz.append(h('div.ct-cierre' + (conPagos ? '' : '.sin-pagos'), conPagos ? pagos : null, tot));
 
   // Estado de validación (el consecutivo y la clave van arriba, junto al tipo de documento)
   const st = m.estado;
@@ -535,10 +561,10 @@ function nodoCarta(m, { logo, copia }) {
   const pieIzq = h('div.ct-quienes',
     h('div.ct-etq', marca.historia ? 'Quiénes somos' : m.soc.comercial),
     h('p', marca.historia || marca.lema),
-    marca.historia ? null : h('p.ct-tenue', 'Grupo DMA La Bomba, empresa familiar de la Ruta 4, Horquetas de Sarapiquí.'));
+    (marca.historia || marca.propia) ? null : h('p.ct-tenue', 'Grupo DMA La Bomba, empresa familiar de la Ruta 4, Horquetas de Sarapiquí.'));
   const pieDer = h('div.ct-contacto',
     h('div.ct-etq', 'Contáctenos'),
-    h('div', CONTACTO.correo),
+    h('div', marca.correo),
     h('div', marca.web),
     h('div', 'Instagram ' + CONTACTO.instagram),
     h('div', 'Facebook ' + marca.facebook));
@@ -603,7 +629,7 @@ async function esperarRecursos(doc, raiz) {
 // Tamaño de página: tiquete = ancho del rollo x alto exacto del contenido; carta = hoja completa con márgenes
 function cssPagina({ tipo, papel, hoja, altoMm }) {
   if (tipo === 'tiquete') return `@page{size:${papel}mm ${altoMm}mm;margin:0}`;
-  return `@page{size:${hoja === 'a4' ? 'A4' : 'letter'};margin:10mm 14mm 11mm}`;
+  return `@page{size:${hoja === 'a4' ? 'A4' : 'letter'};margin:8mm 12mm 9mm}`;
 }
 
 /**
@@ -685,7 +711,7 @@ export async function imprimirComprobante(comprobanteId, { formato, copias } = {
   // Una venta hecha de nuevo después de anular dice cuál documento sustituye: se busca su número (si no se puede leer, se imprime sin él)
   if (c.reemplaza_a && !c.reemplaza?.consecutivo) { try { const o = await api.comprobante(c.reemplaza_a); if (o) c = { ...c, reemplazado: { tipo_doc: o.tipo_doc, consecutivo: o.consecutivo } }; } catch { /* se imprime sin el número */ } }
   const m = modeloComprobante(c);
-  const logo = await logoDataUri(m.soc.codigo);
+  const logo = await logoDataUri(m.soc.codigo, formato === 'carta');
   const nodos = [];
   for (let i = 1; i <= copias; i++) nodos.push(formato === 'carta' ? nodoCarta(m, { logo, copia: copiaTxt(i, copias) }) : nodoTiquete(m, { papel: aj.papel, logo, copia: copiaTxt(i, copias) }));
   const nombre = `${NOMBRE_DOC[m.tipo] || 'Comprobante'} ${m.consecutivo}`;

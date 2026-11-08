@@ -29,6 +29,9 @@ const TODOS = ['efectivo', 'tarjeta', 'sinpe', 'transferencia'];
 const cents = (n) => Math.round((Number(n) || 0) * 100);
 const numCuenta = (n) => '#' + String(n || '').split('-').pop();
 // fx_turno_cerrar rechaza el cierre con cuentas abiertas (error P0001, hint «cuentas_abiertas»). api.js guarda el hint en el error; el texto queda solo de respaldo por si el servidor no lo manda.
+// Después de cada cobro la caja abre sola una cuenta nueva para el siguiente cliente (4 nov 2026). Si nadie le agregó nada, esa cuenta vacía y sin nombre no estorba: no se cuenta como abierta y se anula sola al cerrar la caja.
+const cuentaVacia = (a) => a.estado === 'abierta' && Number(a.lineas) === 0 && !String(a.referencia || '').trim();
+const conProductos = (l) => (l || []).filter((a) => !cuentaVacia(a));
 const rechazoPorCuentas = (e) => !!e && !esTransitorio(e) && (e.hint === 'cuentas_abiertas' || /cuentas? abiertas?/i.test(e.message || ''));
 
 // Fecha y hora que se pueden partir en dos renglones sin cortar los números (celular)
@@ -74,6 +77,8 @@ function datosResumen(est) {
     totalNetas: est.total_ventas_netas != null && Number.isFinite(Number(est.total_ventas_netas)) ? Number(est.total_ventas_netas) : null,
     // Líneas cobradas con un precio distinto al del catálogo (fx_turno_estado.precios_cambiados). Solo es rastro: la cajera puede cambiar todo y nada se bloquea.
     preciosCambiados: Math.max(0, Math.floor(Number(est.precios_cambiados || 0))),
+    // Líneas cobradas con una tarifa de IVA distinta de la del catálogo (fx_turno_estado.tarifas_distintas, solo administración). También es rastro, no bloquea nada.
+    tarifasDistintas: Math.max(0, Math.floor(Number(est.tarifas_distintas || 0))),
     // Ventas cobradas cuyo documento Hacienda no aceptó (fx_turno_estado.rechazadas_n y rechazadas_total). Siguen contadas en el total: la plata sí se cobró.
     rechazadasN: Number(est.rechazadas_n || 0), rechazadasTotal: Number(est.rechazadas_total || 0),
     // Notas hechas en este turno sobre una venta de otro turno o sin turno (fx_turno_estado.notas_otros_turnos_n y notas_otros_turnos_total; el total ya trae el signo: crédito resta, débito suma).
@@ -100,6 +105,7 @@ function textoRechazadas(d) {
 
 // «Productos cobrados con precio distinto del catálogo: 3» (discreto: es un dato para saber, no una alarma)
 const textoPreciosCambiados = (d) => 'Productos cobrados con precio distinto del catálogo: ' + d.preciosCambiados;
+const textoTarifasDistintas = (d) => 'Productos cobrados con tarifa de IVA distinta del catálogo: ' + d.tarifasDistintas;
 
 // Qué se le resta o se le suma al total vendido: ventas anuladas, devoluciones o correcciones parciales (notas de crédito) y notas de débito.
 // Con solo ventas anuladas el texto es el de siempre; si hay otros ajustes, los nombra y dice cuánto es lo vendido con todos ellos (total_ventas_netas, que calcula la base).
@@ -154,6 +160,7 @@ function bloqueVentas(d, { alVer, nota } = {}) {
     textoOtrosTurnos(d),
     nota || null,
     d.preciosCambiados > 0 ? h('p.precios-cambiados', textoPreciosCambiados(d)) : null,
+    d.tarifasDistintas > 0 ? h('p.precios-cambiados', textoTarifasDistintas(d)) : null,
     h('p.tenue-linea', 'Solo el efectivo se cuenta a mano. Tarjeta, SINPE Móvil y transferencia los suma el sistema con cada cobro.'));
 }
 
@@ -202,6 +209,7 @@ function nodoImpresion(d, soc) {
     d.ndN > 0 ? fila('Notas de débito', money(d.ndTotal)) : null,
     d.parcN > 0 ? fila('Devoluciones y correcciones', money(d.parcTotal)) : null,
     d.preciosCambiados > 0 ? h('div.c.p', textoPreciosCambiados(d)) : null,
+    d.tarifasDistintas > 0 ? h('div.c.p', textoTarifasDistintas(d)) : null,
     h('hr'),
     h('div.c', h('b', 'EFECTIVO EN LA CAJA')),
     fila('Efectivo con que abrió', money(d.fondo)),
@@ -306,7 +314,7 @@ export default {
         if (!vivo || mi !== nCarga) return;
         turnoVisto = null; e = null; ab = [];
       }
-      est = e; abiertas = ab || []; historial = hist || []; informes = Array.isArray(inf) ? inf : [];
+      est = e; abiertas = conProductos(ab); historial = hist || []; informes = Array.isArray(inf) ? inf : [];
       pintar();
     }
 
@@ -506,7 +514,12 @@ export default {
 
     async function prepararCierre(dMostrado, contado, notasTxt) {
       // Se leen las cifras otra vez por si hubo ventas, salidas o un cierre desde otro aparato mientras se contaba
-      const [fresco, lista] = await Promise.all([api.turnoEstado(turnoVisto), api.ventasAbiertas(socId)]);
+      let [fresco, lista] = await Promise.all([api.turnoEstado(turnoVisto), api.ventasAbiertas(socId)]);
+      const vacias = (lista || []).filter(cuentaVacia);
+      if (vacias.length) {
+        for (const c of vacias) { try { await api.ventaAnular(c.id, 'Cuenta vacía al cerrar la caja'); } catch { /* si no se pudo, el aviso de cuentas abiertas lo dirá */ } }
+        lista = await api.ventasAbiertas(socId);
+      }
       if (fresco?.turno?.cerrado_en) { await terminarCierre(fresco, avisoYaCerrada(fresco, contado)); return; }
       const d2 = datosResumen(fresco);
       d2.leidoEn = Date.now();

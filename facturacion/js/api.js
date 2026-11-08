@@ -122,7 +122,7 @@ const VIDA_CATALOGO = 5 * 60 * 1000;
 export function invalidarCatalogo(soc) { versionCatalogo++; if (soc) cacheCatalogo.delete(soc); else cacheCatalogo.clear(); }
 const CAMBIA_CATALOGO = /^fx_(producto_guardar|cajon_guardar|precios_lote)$/;
 // Solo las consultas (no cambian datos) se repiten solas una vez si falla la red. Una escritura NUNCA se repite sola.
-const SOLO_LECTURA = /^fx_(contexto|catalogo|clientes|venta|ventas_abiertas|turno_estado|turno_sugerencia_apertura|turno_informes?|movimientos_efectivo|turnos|salidas|comprobante|comprobantes|comprobante_nc|comprobante_saldos|comprobante_xml|listados2?|documentos|documentos_pagina|alertas|usuarios|recibidas?|respuesta_recibida|producto_historial|ia_uso|ia_informe_ultimo|ia_informes_negocio|venta_reemplazo_info|nota_calcular|cabys_buscar|cabys_verificar|inv_(alertas|alertas_resumen|articulos|cabys_reglas|cabys_sugerencia|catalogos|conteos?|equivalencias|existencias|factura|factura_estado|lotes|mermas|movimientos|notas_proveedor|pendientes|valorizacion))$/;
+const SOLO_LECTURA = /^fx_(contexto|catalogo|clientes|venta|ventas_abiertas|turno_estado|turno_sugerencia_apertura|turno_informes?|movimientos_efectivo|turnos|salidas|comprobante|comprobantes|comprobante_nc|comprobante_saldos|comprobante_xml|listados2?|documentos|documentos_pagina|alertas|usuarios|recibidas?|respuesta_recibida|producto_historial|ia_uso|ia_informe_ultimo|ia_informes_negocio|ia_informes_semanales|ia_informe_semanal|bodega_tablero|bodega_personas|venta_reemplazo_info|nota_calcular|cabys_buscar|cabys_verificar|inv_(alertas|alertas_resumen|articulos|cabys_reglas|cabys_sugerencia|catalogos|conteos?|equivalencias|existencias|factura|factura_estado|lotes|mermas|movimientos|notas_proveedor|pendientes|valorizacion))$/;
 
 // Todos los módulos llaman a sb.rpc: aquí se les da tiempo máximo, un reintento en las consultas y mensajes claros en las fallas de red.
 const rpcOriginal = sb.rpc.bind(sb);
@@ -246,6 +246,12 @@ export const api = {
   lineaEditar: (linea, c = {}) => rpc('fx_linea_editar', { p_linea: linea, p_cantidad: c.cantidad ?? null, p_precio: c.precio ?? null, p_nota: c.nota ?? null, p_descripcion: c.descripcion ?? null,
     ...(c.codigoTarifa ? { p_codigo_tarifa: c.codigoTarifa } : {}) }),
   lineaQuitar: (linea) => rpc('fx_linea_quitar', { p_linea: linea }),
+  // Descuento por línea (la cajera lo pide a la administradora y escribe aquí solo el porcentaje (quién lo aplica queda registrado por la sesión; no se pide quién autorizó); el motivo es opcional y, si falta, la base anota el nombre del código).
+  // Sin código es 07 Descuento Comercial (05 temporada, 06 promocional; el 100 % es regalía 01). Devuelve { linea_id, porcentaje, codigo, total_linea }; la cuenta completa se vuelve a leer con venta().
+  lineaDescuento: (linea, porcentaje, extra = {}) => rpc('fx_linea_descuento', { p_linea: linea, p_porcentaje: porcentaje,
+    ...(extra.codigo ? { p_codigo: extra.codigo } : {}), ...(extra.motivo ? { p_motivo: extra.motivo } : {}) }),
+  // Quitar un descuento no pide motivo (decisión de Emil, 4 nov 2026): la base deja la auditoría igual.
+  lineaDescuentoQuitar: (linea) => rpc('fx_linea_descuento_quitar', { p_linea: linea }),
   ventaAnular: (id, motivo = null) => rpc('fx_venta_anular', { p_venta: id, p_motivo: motivo }),
   prefacturar: (id) => rpc('fx_prefacturar', { p_venta: id }),
   // Cobro: pagos = [{medio:'efectivo|tarjeta|sinpe|transferencia', monto, referencia?, recibido?}] y la suma de los montos debe ser igual al total.

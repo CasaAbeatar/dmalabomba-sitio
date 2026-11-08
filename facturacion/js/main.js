@@ -136,6 +136,8 @@ const LOGO_NEUTRO = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http
 const logoDe = (codigo) => LOGOS[String(codigo || '').toLowerCase()] || LOGO_NEUTRO;
 // Ícono de la pestaña del navegador: el de la empresa de la sesión, o el neutro mientras no se sabe
 function iconoPestana(codigo) {
+  // Decisión del 7 nov 2026: la pestaña de facturación lleva siempre el ícono de Facturación del Grupo (campana con recibo), no el logo de cada empresa.
+  return;
   let l = document.querySelector('link[rel~="icon"]');
   if (!l) { l = document.createElement('link'); l.rel = 'icon'; document.head.append(l); }
   l.type = 'image/svg+xml';

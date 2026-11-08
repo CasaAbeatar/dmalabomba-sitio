@@ -121,7 +121,7 @@
 .rc-c-leido small.rc-leido-pdf[hidden]{display:none}
 .rc-cant-l1,.rc-dest-l1{font-weight:600;font-size:.95rem;overflow-wrap:break-word}
 .rc-dest-l1.falta{color:var(--rojo-osc)}
-.rc-c-acc{display:flex;justify-content:flex-end;min-width:0}
+.rc-c-acc{display:flex;flex-direction:column;align-items:stretch;gap:.4rem;justify-content:flex-end;min-width:0}
 .rc-c-acc .btn{width:100%;padding-inline:.6rem}
 
 /* Lo que se abre en la misma fila: la razón en una línea, la sigla, los campos para corregir y las acciones */

@@ -122,9 +122,10 @@ const dm = (x) => { const d = ymdCR(x); return d ? d.split('-').reverse().slice(
 
 async function abrirLista(ctx) {
   const cat = ctx.cat;
-  const propia = (cat.empresas || []).some((e) => e.id === ctx.app.socId) ? ctx.app.socId : null;
+  // Empresa única: la bodega y los proveedores son del grupo. La primera vez la lista muestra las facturas de las dos empresas; si la persona filtra por una, se recuerda.
+  const propia = (cat.empresas || []).some((e) => e.id === ctx.app.socId) ? ctx.app.socId : null; // solo ordena los botones: la de la sesión va primero
   const g = leerLista();
-  const empresaGuardada = 'sociedad' in g ? (g.sociedad === 'todas' ? null : (cat.empresas || []).some((e) => e.id === g.sociedad) ? g.sociedad : propia) : propia;
+  const empresaGuardada = 'sociedad' in g ? (g.sociedad === 'todas' ? null : (cat.empresas || []).some((e) => e.id === g.sociedad) ? g.sociedad : null) : null;
   const est = {
     sociedad: empresaGuardada, q: String(g.q || ''), proveedor: String(g.proveedor || ''),
     estado: ESTADOS.some(([v]) => v === g.estado) ? g.estado : 'todas', orden: g.orden === 'recientes' || g.orden === 'lineas' ? g.orden : 'proveedor', sel: new Map(), mostrarL: 120,
@@ -247,7 +248,9 @@ async function abrirLista(ctx) {
       d.truncado ? ' · se muestran las ' + todas.length + ' más recientes' + (totalFacs > todas.length ? ' de ' + totalFacs : '') + (est.sociedad ? '; use el buscador para ver las demás' : '; use el buscador o escoja una empresa para ver las demás') : '',
       h('span.tenue.inv-chico.rc-leyenda', ' Verde: segura. Ámbar: revisar. Rojo: falta algo o no es de inventario.'));
     if (!facs.length) {
-      poner(lista, vacio(est.q || est.proveedor || est.estado !== 'todas' ? 'Ninguna factura por recibir coincide con lo que escogió. Cambie el filtro o el buscador.' : 'No hay facturas por recibir. Todo lo que llegó ya se recibió o se marcó «No es de inventario».'));
+      const filtrada = !!(est.q || est.proveedor || est.estado !== 'todas' || est.sociedad);
+      poner(lista, vacio(filtrada ? 'Ninguna factura por recibir coincide con lo que escogió. Hay filtros puestos que pueden estar escondiendo facturas.' : 'No hay facturas por recibir. Todo lo que llegó ya se recibió o se marcó «No es de inventario».',
+        filtrada ? h('button.btn.primario', { type: 'button', onclick: () => { est.q = ''; buscar.value = ''; est.proveedor = ''; est.estado = 'todas'; selEstado.value = 'todas'; est.sociedad = null; est.mostrar = PAGINA; est.datos = null; persistir(); pintarEmpresas(); cargar(); } }, 'Quitar los filtros y ver todas las facturas') : null));
     } else {
       const conEmpresa = !est.sociedad;
       const filaDe = (f, conProveedor) => fila(f, infos.get(f.clave), conProveedor, conEmpresa);
@@ -654,7 +657,7 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
     const cajonDeRubro = (nom) => (/confiter|snack/i.test(nom) ? '17' : /energ|malta/i.test(nom) ? '12' : /agua|yogur|l[aá]cteo/i.test(nom) ? '13' : '11');
     const grupoDeRubro = (id) => (cat.categorias || []).find((x) => x.id === id)?.grupo || '';
     let bolsa = grupoDeRubro(rubro.value);
-    const selCat = h('select.campo', { 'aria-label': 'Categoría de la línea ' + l.linea }, ...['comida_preparada', 'unitario', 'suministro'].map((g) => h('option', { value: g }, GRUPOS[g])));
+    const selCat = h('select.campo', { 'aria-label': 'Categoría de la línea ' + l.linea }, ...['comida_preparada', 'pulperia', 'unitario', 'suministro'].map((g) => h('option', { value: g }, GRUPOS[g])));
     const llenarRubros = (g) => { const v = rubro.value; rubro.replaceChildren(h('option', { value: '' }, 'Escoja el rubro…'), ...(cat.categorias || []).filter((c) => c.activo !== false && c.grupo === g).map((c) => h('option', { value: c.id }, c.nombre))); rubro.value = grupoDeRubro(v) === g ? v : ''; if (!rubro.value) { const op = [...rubro.options].filter((o) => o.value); const sg = sug.categoria_id && op.find((o) => o.value === sug.categoria_id); rubro.value = sg ? sg.value : op[0]?.value || ''; } };
     const pintarBotones = () => { bolsa = grupoDeRubro(rubro.value) || bolsa; selCat.value = bolsa || ''; el.dataset.bolsa = bolsa; if (typeof buscar !== 'undefined') buscar.value = rubro.value || ''; };
     selCat.addEventListener('change', () => { bolsa = selCat.value; errorRubro.textContent = ''; if (art && grupoDe(cat, art) !== bolsa) { art = null; pintarArticulo(true); } llenarRubros(bolsa); pintarBolsa(); pintarBotones(); pintarSem(); cambio(); });
@@ -667,7 +670,7 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
     const malProd = (m) => { prodEco.textContent = m; prodEco.className = 'inv-eco mal'; };
     async function cargarProductos() {
       if (prodLista) return prodLista;
-      try { prodLista = ((await inv.productosMenu(f.sociedad_id)) || {}).filas || []; } catch { prodLista = []; }
+      try { prodLista = ((await inv.productosMenuGrupo(f.sociedad_id)) || {}).filas || []; } catch { prodLista = []; }
       return prodLista;
     }
     async function pintarProducto() {
@@ -701,7 +704,7 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
       const ps = (await cargarProductos()).filter((x) => norm(x.nombre).includes(t)).slice(0, 8);
       const nombreNuevo2 = texto.charAt(0).toUpperCase() + texto.slice(1);
       const agregar = h('button.btn.inv-prod-op.inv-prod-nuevo', { type: 'button', onclick: () => agregarProducto(nombreNuevo2) }, h('strong', '＋ Agregar «' + nombreNuevo2 + '» al menú'), h('small', ' · con precio pendiente, igual que el yogur; se agrega en Soda y en Pollos'));
-      prodRes.replaceChildren(...ps.map((x) => h('button.btn.inv-prod-op', { type: 'button', role: 'option', onclick: () => emparentar(x) }, h('strong', x.nombre), h('small', (x.precio > 0 ? ' · ' + money(x.precio) + ' con IVA' : ' · precio pendiente') + (x.articulo ? ' · ya enlazado con «' + x.articulo + '»' : '')))), agregar);
+      prodRes.replaceChildren(...ps.map((x) => h('button.btn.inv-prod-op', { type: 'button', role: 'option', onclick: () => emparentar(x) }, h('strong', x.nombre), h('small', (x.precio > 0 ? ' · ' + money(x.precio) + ' con IVA' : ' · precio pendiente') + (x.sociedad_id && f.sociedad_id && x.sociedad_id !== f.sociedad_id ? ' · solo lo vende ' + (x.sociedad_nombre || 'la otra empresa') : '') + (x.articulo ? ' · ya enlazado con «' + x.articulo + '»' : '')))), agregar);
       prodRes.hidden = false;
     });
     // El producto no está en el menú: se agrega en ese momento (cajón según el rubro, precio pendiente) y la línea se empareja con él
@@ -716,11 +719,11 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
       } catch (e) { malProd((e && e.message) || 'No se pudo agregar el producto. Intente de nuevo.'); prodInput.disabled = false; }
     }
     // Rubro: una lista visible con TODOS los rubros, agrupados por cómo se llevan (uno a uno, o bolsa por monto). Al escoger uno, la categoría se ajusta sola.
-    const GRUPO_LISTA = { unitario: 'Unitarios · uno a uno (gaseosas, bebidas, confitería)', comida_preparada: 'Comida preparada · bolsa por monto (incluye Pulpería: snacks, caramelos, helados)', suministro: 'Suministros · bolsa por monto' };
+    const GRUPO_LISTA = { unitario: 'Unitarios · uno a uno (gaseosas, bebidas)', comida_preparada: 'Comida preparada · bolsa por monto', pulperia: 'Pulpería · bolsa por monto (helados, snacks y paquetillos, galletas, caramelos)', suministro: 'Suministros · bolsa por monto' };
     const nombreRubro = () => (cat.categorias || []).find((x) => x.id === rubro.value)?.nombre || '';
     const buscar = h('select.campo.inv-buscar-rubro', { 'aria-label': 'Rubro de la línea ' + l.linea },
       h('option', { value: '' }, 'Escoja el rubro…'),
-      ...['unitario', 'comida_preparada', 'suministro'].map((g) => h('optgroup', { label: GRUPO_LISTA[g] },
+      ...['unitario', 'comida_preparada', 'pulperia', 'suministro'].map((g) => h('optgroup', { label: GRUPO_LISTA[g] },
         ...(cat.categorias || []).filter((c) => c.activo !== false && c.grupo === g).sort((x, y) => String(x.nombre).localeCompare(String(y.nombre), 'es')).map((c) => h('option', { value: c.id }, c.nombre)))));
     buscar.value = rubro.value || '';
     buscar.addEventListener('change', () => {
@@ -889,9 +892,11 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
     }
     function pintarAccion() {
       const principal = sem.nivel === 'verde' ? btnCambiar : (sem.nivel === 'rojo' && sug.no_inventario) ? ignorarBtn : btnUna;
-      celdaAcc.replaceChildren(principal);
+      // Si la IA sugiere «No es de inventario» (roja), la persona manda: también puede decir que sí es de inventario
+      const sugeridaNo = sem.nivel === 'rojo' && sug.no_inventario;
+      if (sugeridaNo) celdaAcc.replaceChildren(principal, btnCambiar); else celdaAcc.replaceChildren(principal);
       panelAcc.replaceChildren(...[btnUna, ignorarBtn].filter((b) => b !== principal));
-      btnCambiar.textContent = abierta ? 'Cerrar' : 'Cambiar';
+      btnCambiar.textContent = abierta ? 'Cerrar' : sugeridaNo ? 'Sí es de inventario' : 'Cambiar';
       btnUna.classList.toggle('primario', principal === btnUna);
       ignorarBtn.classList.toggle('primario', principal === ignorarBtn);
       if (!btnUna.dataset.ocupado) btnUna.disabled = !!sem.bloquea;

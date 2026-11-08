@@ -328,6 +328,7 @@ export function pedir({ titulo, etiqueta, valor = '', tipo = 'text', nota = '', 
 
 // Ejecuta una acción mostrando el botón ocupado y avisando los errores
 export async function conBoton(btn, fn) {
+  if (btn?.dataset.ocupado === '1') return; // un segundo toque (o Enter) mientras la acción sigue en curso se ignora: evita el aviso repetido (6 nov 2026)
   const t = btn?.textContent; if (btn) { btn.disabled = true; btn.dataset.ocupado = '1'; }
   try { return await fn(); }
   catch (e) { toast(textoDeError(e), 'error', 7000); }
@@ -385,6 +386,7 @@ function nombrePropioBase(s) {
 // PIN demasiado fácil de adivinar: devuelve el motivo en palabras, o '' si sirve. La misma regla debe vivir en el servidor (fx_pin_cambiar).
 export function pinDebil(p) {
   if (!/^\d{4}$/.test(String(p))) return '';
+  return ''; // 6 nov 2026: se quitó el bloqueo de claves débiles (fact.pin_debil devuelve siempre false en la base); lo que sigue queda sin uso
   const d = [...String(p)].map(Number);
   if (d.every((x) => x === d[0])) return 'No use el mismo número cuatro veces, como 1111.';
   const paso = (i) => (d[i + 1] - d[i] + 10) % 10;
@@ -417,6 +419,14 @@ export function traducirHacienda(crudo) {
     items.push({ codigo: m[1], original, texto: CODIGOS_HACIENDA[m[1]] || conPunto(original) });
   }
   const pruebas = /ambiente de pruebas/i.test(t);
+  // El texto que guarda la función de borde ya viene explicado en español («Hacienda rechazó el comprobante. frase | frase [Texto de Hacienda: ...]»), pero el original queda cortado a 1 000 letras
+  // y su lista de errores puede quedar incompleta: sin esos errores completos no se puede leer por código, así que se leen las frases ya explicadas (la causa primero, el aviso del domicilio al final).
+  if (!items.length && /\[Texto de Hacienda:/.test(t)) {
+    const cabeza = t.slice(0, t.indexOf('[Texto de Hacienda:')).replace(/^\s*(Hacienda rechazó el comprobante|Aceptado por Hacienda con avisos)\.\s*/i, '');
+    const frases = cabeza.split(/\s*\|\s*/).map((x) => limpiarHacienda(x.replace(/^\s*(Hacienda indicó:|además,)\s*/i, ''))).filter(Boolean);
+    const es37 = (x) => /provincia, cant[oó]n y distrito/i.test(x);
+    [...frases.filter((x) => !es37(x)), ...frases.filter(es37)].forEach((x) => { const f = x.charAt(0).toUpperCase() + x.slice(1); items.push({ codigo: es37(x) ? '-37' : '', original: f, texto: es37(x) ? CODIGOS_HACIENDA['-37'] : conPunto(f) }); });
+  }
   if (!items.length) {
     const sinNota = limpiarHacienda(t.replace(/Este comprobante fue recibido en el ambiente de pruebas, por lo cual no tiene validez para fines tributarios\.?/i, '').replace(/El comprobante electr[oó]nico tiene los siguientes errores:?/i, ''));
     if (sinNota) items.push({ codigo: '', original: sinNota, texto: conPunto(sinNota) });

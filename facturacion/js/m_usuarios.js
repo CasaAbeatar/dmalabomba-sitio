@@ -1,16 +1,16 @@
-// Usuarios del facturador (solo administradores): crear, cambiar nombre, reiniciar PIN, activar o desactivar. Nunca se elimina.
+// Usuarios del facturador (solo administradores): crear, cambiar nombre, ver y cambiar claves (solo el administrador general), activar o desactivar. Nunca se elimina.
 // Cada empresa tiene sus usuarios: el servidor (fx_usuarios) entrega solo los de la empresa de la sesión y un usuario nuevo queda en esa empresa.
 // fx_usuarios trae por usuario `empresas: [{ id, codigo, nombre_comercial }]`; de la fila del propio administrador salen las OTRAS empresas a las que él tiene acceso (casilla «También puede entrar a …»).
-import { estiloUsuario, h, modal, confirmar, pedir, conBoton, toast, fechaHora, fechaCorta, pinDebil, conPunto, nombrePropio, nombreLocal, bloqueError, textoDeError } from './util.js';
+import { estiloUsuario, h, modal, confirmar, pedir, conBoton, toast, fechaHora, fechaCorta, conPunto, nombrePropio, nombreLocal, bloqueError, textoDeError } from './util.js';
 import { api } from './api.js';
 import { seguridad, normalizarSeguridad, normalizarAparatos } from './api_seguridad.js';
 import { haceCuanto } from './api_respaldos.js';
 import { cargarCss, aviso, campo, soloDigitos, diaCR } from './ui_mant.js';
 
-// PIN temporal al azar de 4 números, con la misma regla que se exige al elegir uno (util.js pinDebil): sin repeticiones ni secuencias (1111, 1212, 1234, 4321)
+// Clave al azar de 4 números (6 nov 2026: ya no hay regla de claves débiles, la base acepta cualquiera de 4 números)
 function pinAzar() {
   let p;
-  do { const a = new Uint32Array(1); crypto.getRandomValues(a); p = String(a[0] % 10000).padStart(4, '0'); } while (pinDebil(p));
+  do { const a = new Uint32Array(1); crypto.getRandomValues(a); p = String(a[0] % 10000).padStart(4, '0'); } while (/^(\d)\1{3}$/.test(p));
   return p;
 }
 const usuarioLimpio = (s) => s.toLowerCase().replace(/\s+/g, '');
@@ -68,17 +68,18 @@ export default {
       const yo = esYo(u);
       const ultimo = u.ultimo_ingreso ? 'Último ingreso: ' + fechaHora(u.ultimo_ingreso) : 'Todavía no ha ingresado';
       const btnNombre = h('button.btn', { type: 'button', onclick: () => cambiarNombre(u) }, 'Cambiar nombre');
-      const btnPin = yo ? null : h('button.btn', { type: 'button', onclick: (e) => reiniciarPin(u, e.currentTarget) }, 'Reiniciar clave');
-      const btnAdmin = yo ? null : h('button.btn', { type: 'button', onclick: (e) => cambiarAdmin(u, e.currentTarget) }, u.admin ? 'Quitar administrador' : 'Hacer administrador');
+      const btnPin = u.ver_claves ? h('button.btn', { type: 'button', onclick: (e) => cambiarClave(u, e.currentTarget) }, 'Cambiar clave') : null; // solo el administrador general (la base lo exige)
+      const btnAdmin = yo ? null : h('button.btn', { type: 'button', onclick: (e) => cambiarAdmin(u, e.currentTarget) }, u.admin ? 'Pasar a Caja' : 'Hacer administrador');
       const btnActivo = yo ? null : h('button.btn' + (u.activo ? '.peligro' : ''), { type: 'button', onclick: (e) => cambiarActivo(u, e.currentTarget) }, u.activo ? 'Desactivar' : 'Activar de nuevo');
       return h('div.mt-item' + (u.activo ? '' : '.apagado'),
         h('div.mt-datos',
           h('span.mt-nombre', nombrePropio(u.nombre || u.usuario)),
           h('span.mt-sub', 'Usuario: ', h('span.mt-codigo', u.usuario)),
           h('span.mt-sub', ultimo),
+          u.ver_claves ? h('span.mt-sub', 'Clave: ', u.clave ? h('strong.mt-codigo', u.clave) : h('span.tenue', 'no se puede ver todavía; se verá cuando la vuelva a poner')) : null,
           h('div.fila', { style: 'gap:.4rem;margin-top:.2rem' },
             yo ? h('span.chip.ok', 'Es usted') : null,
-            h('span.chip' + (u.admin ? '.ok' : '.gris'), u.admin ? 'Administrador' : 'Usuario normal'),
+            h('span.chip' + (u.admin ? '.ok' : '.gris'), u.admin ? 'Administrador' : 'Caja'),
             u.activo ? null : h('span.chip.mal', 'Desactivado: no puede entrar'),
             otrasEmpresas(u).map((e) => h('span.chip.gris', 'También entra a ' + nombreLocal(e))),
             u.debe_cambiar_pin ? h('span.chip.espera', 'Debe cambiar su clave al entrar') : null)),
@@ -147,7 +148,7 @@ export default {
       const origen = origenDe(a);
       const quien = a.usuario ? usuarios.find((u) => u.usuario === a.usuario) : null;
       const btnAtender = h('button.btn.primario', { type: 'button', onclick: (e) => atenderAviso(a, e.currentTarget) }, 'Marcar como atendida');
-      const btnPin = quien && !esYo(quien) && quien.activo ? h('button.btn', { type: 'button', onclick: (e) => reiniciarPin(quien, e.currentTarget) }, 'Reiniciar clave de ' + nombrePropio(quien.nombre || quien.usuario)) : null;
+      const btnPin = quien && quien.ver_claves && quien.activo ? h('button.btn', { type: 'button', onclick: (e) => cambiarClave(quien, e.currentTarget) }, 'Cambiar la clave de ' + nombrePropio(quien.nombre || quien.usuario)) : null;
       return h('li.mt-seg-aviso',
         h('p.mt-seg-que', a.mensaje || 'Aviso de ingreso.'),
         origen ? h('p.mt-seg-origen', origen) : null,
@@ -230,25 +231,31 @@ export default {
       await guardar(null, { id: u.id, nombre: v.trim() }, 'Nombre guardado.');
     }
 
-    async function reiniciarPin(u, btn) {
-      const ok = await confirmar('¿Reiniciar la clave de ' + (u.nombre || u.usuario) + '? Se le dará una clave temporal y tendrá que cambiarla al entrar.', { si: 'Sí, reiniciar la clave', no: 'No, volver' });
-      if (!ok) return;
-      const pin = pinAzar();
-      const hecho = await guardar(btn, { id: u.id, pin });
-      if (!hecho) return;
-      modal({
-        titulo: 'Clave temporal lista', ancho: 440,
-        contenido: h('div', h('p', 'Dígale esta clave a ', h('strong', u.nombre || u.usuario), ':'), h('div.mt-pin-grande', pin),
-          aviso('ambar', 'Anótela ahora: no se vuelve a mostrar. Al entrar con esta clave, el sistema le pedirá elegir una nueva que solo esa persona conozca.')),
-        botones: [{ texto: 'Ya lo anoté', clase: 'primario', onclick: (c) => c() }],
+    // Solo el administrador general: escribe la clave que quiera (4 números), sin cambio obligatorio después
+    function cambiarClave(u, btn) {
+      const err = h('div.error-caja', { hidden: true, role: 'alert' });
+      const mostrar = (m, el) => { err.textContent = m; err.hidden = !m; el?.focus(); };
+      const pin = soloDigitos(h('input.campo', { type: 'text', inputmode: 'numeric', autocomplete: 'off', maxlength: 4, value: u.clave || '', 'aria-label': 'clave de 4 números' }), 4);
+      const m = modal({
+        titulo: 'Clave de ' + (u.nombre || u.usuario), ancho: 440,
+        contenido: h('div.mt-form', err,
+          campo('Clave (4 números)', pin, 'La persona entra con esta clave y no tiene que cambiarla. Usted la verá siempre en Usuarios.'),
+          h('div.fila', h('button.btn', { type: 'button', onclick: () => { pin.value = pinAzar(); pin.focus(); } }, 'Poner una al azar'))),
+        botones: [{ texto: 'Cancelar', clase: 'suave', onclick: (c) => c() }, { texto: 'Guardar', clase: 'primario', onclick: async (c) => {
+          mostrar('');
+          if (!/^\d{4}$/.test(pin.value)) return mostrar('La clave debe tener exactamente 4 números.', pin);
+          const b = m.el.querySelector('.modal-pie .primario');
+          await conBoton(b, async () => { await api.usuarioGuardar({ id: u.id, pin: pin.value }); toast('Clave guardada. Si esa persona tenía la sesión abierta, tendrá que entrar de nuevo.'); c(); await cargar(); });
+        } }],
       });
+      pin.focus(); pin.select();
     }
 
     async function cambiarAdmin(u, btn) {
       if (u.admin && u.activo && adminsActivos() <= 1) return toast('Tiene que quedar al menos un administrador activo. Primero haga administrador a otra persona.', 'error', 7000);
-      const ok = await confirmar(u.admin ? '¿Quitarle a ' + (u.nombre || u.usuario) + ' el permiso de administrador? Ya no podrá ver esta pantalla de Usuarios.' : '¿Hacer administrador a ' + (u.nombre || u.usuario) + '? Podrá crear usuarios, reiniciar claves y desactivar personas.');
+      const ok = await confirmar(u.admin ? '¿Dejar a ' + (u.nombre || u.usuario) + ' como Caja? Seguirá facturando, pero ya no podrá ver Usuarios ni el resto de la administración.' : '¿Hacer administrador a ' + (u.nombre || u.usuario) + '? Tendrá el mismo acceso que cualquier administrador: crear usuarios, reiniciar claves, desactivar personas y ver todo el sistema.');
       if (!ok) return;
-      await guardar(btn, { id: u.id, admin: !u.admin }, u.admin ? 'Ya no es administrador.' : 'Ahora es administrador.');
+      await guardar(btn, { id: u.id, admin: !u.admin }, u.admin ? 'Ahora es de Caja.' : 'Ahora es administrador.');
     }
 
     async function cambiarActivo(u, btn) {
@@ -279,11 +286,11 @@ export default {
             h('small.tenue', extras.length ? 'La persona queda en ' + miEmpresa + '. Marque la otra empresa solo si también trabaja allá.' : 'La persona queda en ' + miEmpresa + ' y solo entra a esta empresa.')),
           campo('Usuario para entrar', usr, 'Letras minúsculas sin tilde ni espacios; puede llevar números, punto o guion. Entre 2 y 30 caracteres. Ejemplo: maria'),
           campo('Nombre de la persona', nom, 'Ejemplo: María Rodríguez'),
-          h('div.col', { style: 'gap:.3rem' }, campo('Clave temporal (4 números)', pin, 'La persona tendrá que cambiarla la primera vez que entre.'),
+          h('div.col', { style: 'gap:.3rem' }, campo('Clave (4 números)', pin, 'Es la clave definitiva: la persona no tiene que cambiarla. Usted podrá verla después en esta pantalla.'),
             h('div.fila', h('button.btn', { type: 'button', onclick: () => { pin.value = pinAzar(); } }, 'Generar una clave al azar'))),
           h('div.col', { style: 'gap:.3rem' }, h('span.etq', '¿Es administrador?'),
-            h('div.mt-radios', h('label', rNo, 'No, usuario normal'), h('label', rSi, 'Sí, administrador')),
-            h('small.tenue', 'Un administrador puede crear usuarios y reiniciar claves. Todos los usuarios ven todo lo demás.'))),
+            h('div.mt-radios', h('label', rNo, 'No, es de caja'), h('label', rSi, 'Sí, administrador')),
+            h('small.tenue', 'Caja: factura, crea y edita clientes, anula y reimprime facturas, y abre y cierra la caja. Administrador: todo eso y además el resto del sistema (usuarios, inventarios, contabilidad, informes, productos y precios).'))),
         botones: [{ texto: 'Cancelar', clase: 'suave', onclick: (c) => c() }, { texto: 'Crear usuario', clase: 'primario', onclick: async (c) => {
           mostrar('');
           const u = usuarioLimpio(usr.value);
@@ -291,12 +298,11 @@ export default {
           if (usuarios.some((x) => x.usuario === u)) return mostrar('Ya existe un usuario «' + u + '». Elija otro.', usr);
           if (!nom.value.trim()) return mostrar('Escriba el nombre de la persona.', nom);
           if (!/^\d{4}$/.test(pin.value)) return mostrar('La clave debe tener exactamente 4 números.', pin);
-          if (pinDebil(pin.value)) return mostrar(conPunto(pinDebil(pin.value)) + ' Use el botón «Generar una clave al azar» o escriba otra.', pin);
           const btn = m.el.querySelector('.modal-pie .primario');
           await conBoton(btn, async () => {
             const ids = extras.filter((x) => x.cb.checked).map((x) => x.id);
             await api.usuarioGuardar({ usuario: u, nombre: nom.value.trim(), admin, pin: pin.value, sociedad_id: app.socId, ...(ids.length ? { empresas: ids } : {}) });
-            toast('Usuario creado. Al entrar por primera vez tendrá que cambiar su clave.');
+            toast('Usuario creado.');
             c(); await cargar();
           });
         } }],
@@ -309,16 +315,16 @@ export default {
         h('div', h('p', 'Las personas que pueden entrar al facturador de ', h('strong', miEmpresa), '. Nunca se elimina a nadie: se desactiva.')),
         h('div.mt-acciones', h('button.btn.primario.grande', { type: 'button', onclick: agregar }, 'Agregar usuario'))),
       segEl, resumen, lista, aparEl,
-      // Lo de hoy primero (quién ingresó hoy); la explicación del PIN va al final y se abre con un botón grande
+      // Lo de hoy primero (quién ingresó hoy); la explicación de la clave va al final y se abre con un botón grande
       h('details.tarjeta', { style: 'margin-top:1.2rem' },
         h('summary', 'Cómo funciona la clave'),
         h('ul', { style: 'margin:.4rem 0 0;padding-left:1.2rem;display:grid;gap:.3rem' },
           h('li', 'La clave tiene 4 números que solo conoce cada persona. Se usa junto con el código de la empresa y el usuario para entrar.'),
-          h('li', 'Si alguien se equivoca de clave, puede intentar de nuevo pasados 2 segundos. El ingreso nunca se bloquea ni se queda esperando más tiempo.'),
-          h('li', 'Si alguien olvida su clave, use «Reiniciar clave»: se le da una temporal que tendrá que cambiar apenas entre.'),
-          h('li', 'Nadie puede ver la clave de otra persona, ni siquiera un administrador.'),
+          h('li', 'Si alguien se equivoca de clave, puede intentar de nuevo pasados 3 segundos. El ingreso nunca se bloquea ni se queda esperando más tiempo.'),
+          h('li', 'Si alguien olvida su clave, el administrador general la ve aquí o le pone otra con «Cambiar clave». No hay cambio obligatorio.'),
+          h('li', 'Solo el administrador general ve las claves de todos y puede cambiarlas. Los demás administradores no.'),
           h('li', 'Cada persona entra solo a la empresa que se le dio. Aquí se ven y se crean los usuarios de ' + miEmpresa + '.'),
-          h('li', 'Dentro de la empresa todos los usuarios tienen acceso a todo. Solo esta pantalla de Usuarios es exclusiva de los administradores.'))));
+          h('li', 'Hay dos tipos de usuario. Caja: factura, crea y edita clientes (sin desactivarlos), anula y reimprime facturas, y abre y cierra la caja. Administrador: lo mismo y además todo el resto del sistema, incluida esta pantalla de Usuarios. Todos los administradores tienen el mismo acceso.'))));
     pintarSeguridad(); // «Revisando…» mientras llega
     pintarAparatos();
     cargarSeguridad(); // en paralelo con la lista de usuarios: si falla, la lista igual se ve
