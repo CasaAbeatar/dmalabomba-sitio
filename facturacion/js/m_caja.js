@@ -80,7 +80,7 @@ function ajustesImp() {
   try { g = JSON.parse(localStorage.getItem('fx_impresion') || '{}') || {}; } catch { g = {}; }
   return { papel: Number(g.papel) === 58 ? 58 : 80, copias: Math.min(5, Math.max(1, parseInt(g.copias, 10) || 1)), auto: !!g.auto, formato: g.formato === 'carta' ? 'carta' : 'tiquete', hoja: g.hoja === 'a4' ? 'a4' : 'carta' };
 }
-const textoImpresion = (a) => (a.formato === 'carta' ? 'factura carta' : 'tiquete de ' + a.papel + ' mm') + ', ' + a.copias + (a.copias === 1 ? ' copia' : ' copias');
+const textoImpresion = (a) => (a.formato === 'carta' ? 'hoja carta o PDF' : 'rollo de ' + a.papel + ' mm') + ', ' + a.copias + (a.copias === 1 ? ' copia' : ' copias');
 // Estado del comprobante para la pantalla de éxito. Es el de describirEstado (util.js) más un caso: Hacienda lo aceptó PERO dejó un aviso
 // (por ejemplo, la ubicación del emisor). En ese caso se dice «Aceptado con aviso» y el aviso en palabras simples, para que no parezca un rechazo.
 function describirCobro(estado, mensaje) {
@@ -149,7 +149,7 @@ function avisoCobroSinCaja(comp, app, aviso) {
       h('p.tenue-linea', 'El cobro terminó mientras estaba en otra pantalla. ' + d.texto),
       impEstado,
       h('div.botones',
-        h('button.btn.primario.grande', { type: 'button', onclick: () => imprimir(aj.formato === 'carta' ? 'carta' : 'tiquete') }, aj.formato === 'carta' ? 'Imprimir factura carta' : 'Imprimir tiquete'),
+        h('button.btn.primario.grande', { type: 'button', onclick: () => imprimir(aj.formato === 'carta' ? 'carta' : 'tiquete') }, aj.formato === 'carta' ? 'Imprimir hoja carta o PDF' : 'Imprimir en rollo de ' + aj.papel + ' mm'),
         h('button.btn', { type: 'button', onclick: () => app.ir('anular', comp.id ? { comprobante: String(comp.id) } : null) }, 'Ver en «Anular y reimprimir»'))),
     botones: [{ texto: 'Cerrar', clase: 'primario', onclick: (c) => c() }] });
   if (aj.auto) imprimir(aj.formato === 'carta' ? 'carta' : 'tiquete');
@@ -1364,7 +1364,7 @@ export default {
         claveImp = clave;
         resImp.replaceChildren(
           h('div.cobro-imp-txt', h('strong', 'Impresión al cobrar'),
-            h('div.tenue-linea', a.auto ? 'Se imprime sola: ' + textoImpresion(a) + '.' : 'No se imprime sola. Al terminar el cobro aparece el botón «Imprimir tiquete».')));
+            h('div.tenue-linea', a.auto ? 'Se imprime sola: ' + textoImpresion(a) + '.' : 'No se imprime sola. Al terminar el cobro aparece el botón «Imprimir en rollo».')));
       }
       const vigilaAjustes = new MutationObserver(() => pintarImp());
       vigilaAjustes.observe(document.body, { childList: true });
@@ -1813,7 +1813,7 @@ export default {
           await (await imp()).imprimirComprobante(compId, { formato: fmt, copias: aj.copias });
           // La página solo sabe que abrió la impresión: no puede saber si la persona la canceló o si salió el papel
           impEstado.textContent = fmt === 'carta'
-            ? 'Se abrió la impresión de la factura carta (' + aj.copias + (aj.copias === 1 ? ' copia' : ' copias') + '). Si no salió, toque el botón otra vez.'
+            ? 'Se abrió la impresión en hoja carta o PDF (' + aj.copias + (aj.copias === 1 ? ' copia' : ' copias') + '). Si no salió, toque el botón otra vez.'
             : 'Se abrió la impresión del tiquete (' + aj.copias + (aj.copias === 1 ? ' copia' : ' copias') + '). Si no salió, toque «Imprimir otra vez».';
         } catch (e) {
           impEstado.className = 'tenue-linea msg-mal';
@@ -1829,10 +1829,10 @@ export default {
         recibido > 0 ? h('div.ex-fila.recibido', h('span', 'Efectivo que entregó el cliente'), h('b', money(recibido))) : null) : null;
       let cerrarM;
       const fmtPrincipal = aj.formato === 'carta' ? 'carta' : 'tiquete';
-      const nombrePrincipal = fmtPrincipal === 'carta' ? 'factura carta' : 'tiquete';
+      const nombrePrincipal = fmtPrincipal === 'carta' ? 'hoja carta o PDF' : 'en rollo de ' + aj.papel + ' mm';
       const btnNueva = h('button.btn' + (aj.auto ? '.primario.grande' : '.grande'), { type: 'button', onclick: () => { cerrarM(); nuevaCuenta(); } }, 'Siguiente cliente');
       const btnImprimir = h('button.btn' + (aj.auto ? '' : '.primario.grande'), { type: 'button', onclick: () => imprimir(fmtPrincipal) }, aj.auto ? 'Imprimir otra vez' : 'Imprimir ' + nombrePrincipal);
-      const btnOtroFormato = h('button.btn', { type: 'button', onclick: () => imprimir(fmtPrincipal === 'carta' ? 'tiquete' : 'carta') }, fmtPrincipal === 'carta' ? 'Imprimir tiquete' : 'Imprimir factura carta');
+      const btnOtroFormato = h('button.btn', { type: 'button', onclick: () => imprimir(fmtPrincipal === 'carta' ? 'tiquete' : 'carta') }, fmtPrincipal === 'carta' ? 'Imprimir en rollo de ' + aj.papel + ' mm' : 'Imprimir hoja carta o PDF');
       const contenido = h('div.exito',
         h('div.gran', '✓ Cobro registrado'),
         aviso ? h('div.error-caja', aviso) : null,

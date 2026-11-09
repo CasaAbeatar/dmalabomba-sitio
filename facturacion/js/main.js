@@ -824,6 +824,8 @@ function armarApp(reciente = false) {
   // Recién entró: al inicio. Si recargó la página, o regresó tras un fallo, se queda en la dirección que tenía.
   mostrar(reciente ? INICIO : destinoDe(location.hash), true);
   programarAlertas(); // después de pintar: no retrasa la carga inicial
+  // La contadora, apenas entra, ve primero lo que le toca responder o confirmar (vale para las dos empresas)
+  if (reciente && app.admin && String(app.ctx.usuario || '').toLowerCase() === 'adriana') import('./revision_contadora.js').then((m) => m.abrirRevisionContadora(app)).catch((e) => console.error(e));
 }
 function irAAnular() {
   // Si ya está en «Anular y reimprimir», basta con llevar el cursor al buscador y no se pierde lo que se ve

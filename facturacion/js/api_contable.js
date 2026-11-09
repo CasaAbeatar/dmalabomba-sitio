@@ -52,3 +52,7 @@ export const planilla = (soc, periodo) => rpc('fx_contable_planilla', { p_soc: s
 export const planillaCargar = (soc, datos) => rpc('fx_contable_planilla_cargar', { p_soc: soc, p: datos });
 export const planillaContabilizar = (soc, periodo) => rpc('fx_contable_planilla_contabilizar', { p_soc: soc, p_periodo: periodo });
 export const planillaHistoria = (soc) => rpc('fx_contable_planilla_historia', { p_soc: soc });
+
+// Revisión de la contadora al ingresar: una sola lista para las dos empresas (Soda y Pollos)
+export const revisionLista = () => rpc('fx_contable_revision', {});
+export const revisionResponder = (clave, valor, cambia) => rpc('fx_contable_revision_responder', { p_clave: clave, p_valor: valor, p_cambia: cambia });
