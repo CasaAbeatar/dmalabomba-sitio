@@ -653,21 +653,38 @@ export default {
     function pintarBarra() {
       const botones = abiertas.map((c) => {
         const act = cur && cur.venta.id === c.id;
-        return h('button.cuenta-btn' + (c.estado === 'prefacturada' ? '.prefact' : ''), {
+        const pref = c.estado === 'prefacturada';
+        const nombre = c.referencia || numCuenta(c.numero);
+        // Solo «En espera» y el nombre o número de la cuenta; el detalle (productos y total) queda en el cuadro de ayuda al apoyar el dedo o el mouse
+        return h('button.cuenta-btn' + (pref ? '.prefact' : ''), {
           type: 'button', 'aria-pressed': String(!!act), 'data-id': c.id,
+          title: c.lineas + (Number(c.lineas) === 1 ? ' producto · ' : ' productos · ') + money(c.total) + (pref && c.prefactura_vigente === false ? ' · cambió, imprima otra prefactura' : ''),
           onclick: () => { if (!act) accion(async () => { cur = await api.venta(c.id); guardarActiva(); repintar(); }); cambiarVista('cuenta'); },
-        }, h('span.c-tipo', (c.tipo_servicio === 'buffet' && c.referencia ? numCuenta(c.numero) : (TIPOS_SERVICIO[c.tipo_servicio] || c.tipo_servicio)) + (c.estado === 'prefacturada' ? (c.prefactura_vigente === false ? ' · cambió, imprima otra prefactura' : ' · prefactura') : '')),
-        h('span.c-ref', c.referencia || numCuenta(c.numero)),
-        h('span.c-tot', c.lineas + (Number(c.lineas) === 1 ? ' producto · ' : ' productos · ') + money(c.total)));
+        }, h('span.c-tipo', pref ? 'Prefactura' : 'En espera'), h('span.c-ref', nombre));
       });
-      // Las cuentas se acomodan en filas: todas a la vista, sin tira que se deslice de lado
-      const lista = h('div.cuentas-lista', { role: 'group', 'aria-label': 'Cuentas abiertas' }, botones.length ? botones : h('span.cuentas-vacio', 'No hay cuentas abiertas. Toque un producto para empezar una.'));
-      const envoltura = h('div.cuentas-envoltura', lista);
+      // Una sola fila que se desliza: los botones «‹ N» y «N ›» dicen cuántas cuentas quedan fuera de la vista y llevan hasta ellas al tocarlos
+      const lista = h('div.cuentas-lista', { role: 'group', 'aria-label': 'Cuentas en espera' }, botones.length ? botones : h('span.cuentas-vacio', 'No hay cuentas en espera. Toque un producto para empezar una.'));
+      const masIzq = h('button.cuentas-mas.izq', { type: 'button', 'aria-label': 'Ver cuentas anteriores', onclick: () => lista.scrollBy({ left: -lista.clientWidth * 0.8, behavior: 'smooth' }) });
+      const masDer = h('button.cuentas-mas.der', { type: 'button', 'aria-label': 'Ver más cuentas', onclick: () => lista.scrollBy({ left: lista.clientWidth * 0.8, behavior: 'smooth' }) });
+      const envoltura = h('div.cuentas-envoltura', masIzq, lista, masDer);
+      const pistaViva = () => {
+        const L = lista.getBoundingClientRect();
+        let izq = 0, der = 0;
+        lista.querySelectorAll('.cuenta-btn').forEach((b) => { const r = b.getBoundingClientRect(); if (r.right > L.right + 2) der++; else if (r.left < L.left - 2) izq++; });
+        masIzq.textContent = '‹ ' + izq; masDer.textContent = der + ' ›';
+        masIzq.classList.toggle('visible', izq > 0); masDer.classList.toggle('visible', der > 0);
+      };
+      lista.addEventListener('scroll', pistaViva, { passive: true });
+      if (typeof ResizeObserver !== 'undefined') new ResizeObserver(pistaViva).observe(lista);
       // Los ajustes de la impresora ya no están aquí: viven en Administración, Configuración
       barraCuentas.replaceChildren(envoltura,
         h('button.btn.btn-efectivo', { type: 'button', onclick: seguro(abrirEfectivo) }, 'Efectivo'),
-        // Orden de Emil (6 nov 2026): a la derecha de Efectivo, un botón ámbar «Cuenta nueva» para abrir cuentas nuevas
+        // Decisión de Emil (6 nov 2026): «Cuenta nueva» vuelve a la barra, a la derecha de Efectivo y en ámbar; es el botón que abre cuentas nuevas
         h('button.btn.ambar.btn-cuenta-nueva', { type: 'button', onclick: seguro(nuevaCuenta) }, 'Cuenta nueva'));
+      requestAnimationFrame(() => {
+        lista.querySelector('.cuenta-btn[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        pistaViva();
+      });
     }
 
     /* ---------- Cuenta nueva, poner en espera y cambiar nombre ---------- */
@@ -693,8 +710,8 @@ export default {
       });
     }
 
-    // Ya no hay botón «Nueva cuenta» en la barra: la caja siempre abre sola la cuenta siguiente. Esta función queda para «Siguiente cliente» (tras un cobro)
-    // y para «Intentar de nuevo» cuando la red falló al abrirla. Reutiliza la vacía que exista: nunca hay más de una cuenta nueva vacía.
+    // El botón «Cuenta nueva» (ámbar, a la derecha de Efectivo) vuelve a la barra por decisión de Emil (6 nov 2026); la caja además abre sola la cuenta siguiente.
+    // Esta función también sirve para «Siguiente cliente» (tras un cobro) y para «Intentar de nuevo» cuando la red falló al abrirla. Reutiliza la vacía que exista: nunca hay más de una cuenta nueva vacía.
     async function nuevaCuenta() {
       await accion(async () => {
         await abrirCuentaParaElSiguiente();
@@ -1190,8 +1207,8 @@ export default {
             h('div.total-fila', h('span.et', 'Total a pagar (IVA incluido)'), h('div.total-monto', { 'aria-live': 'polite' }, money(v.total))),
             h('button.btn.primario.grande.btn-cobrar-aside', { type: 'button', disabled: !puede, onclick: seguro(abrirCobro) }, 'Cobrar'),
             v.tipo_servicio === 'buffet' ? h('div.fila-espera',
-              h('button.btn.ambar.grande.btn-espera', { type: 'button', disabled: !cur.lineas.length, onclick: seguro(() => ponerEnEspera(false)) }, 'Poner en espera'),
-              h('button.btn.ambar.grande.btn-espera-pref', { type: 'button', disabled: !cur.lineas.length, onclick: seguro(() => ponerEnEspera(true)) }, 'En espera e imprimir prefactura')) : null),
+              // Un solo botón (decisión de Emil, 5 nov 2026): poner en espera siempre imprime la prefactura; el botón «Poner en espera» solo era repetido
+              h('button.btn.ambar.grande.btn-espera-pref', { type: 'button', disabled: !cur.lineas.length, onclick: seguro(() => ponerEnEspera(true)) }, 'Poner en espera e imprimir prefactura')) : null),
           h('div.acciones-cuenta', prefBtn, h('button.btn.peligro' + (prefBtn ? '' : '.ancho'), { type: 'button', onclick: anularCuenta }, 'Anular esta cuenta'))));
       const nuevo = asideCuenta.querySelector('.cuenta-lineas');
       nuevo.scrollTop = irAlFinal ? nuevo.scrollHeight : scroll;
@@ -1259,6 +1276,8 @@ export default {
       if (ventasEnCobro.has(ventaId)) { toast('Esta cuenta tiene un cobro en camino. Espere unos segundos a que termine.', 'error'); return; }
       let totalC = cents(venta.total);
       let cliente = cur.cliente || null;
+      let correosOff = new Set(); // correos del cliente que la cajera destildó: la factura no se les envía (solo para esta venta)
+      const correosDe = () => String((cliente && cliente.correo) || '').split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
       let actividadFactura = null; // código de actividad pedido por el cliente solo para esta factura (null = la principal del cliente)
       let pagos = [];
       let medio = null; // decisión de Emil (4 nov 2026): nada viene elegido; la cajera debe tocar SINPE Móvil, Tarjeta o Efectivo
@@ -1278,9 +1297,10 @@ export default {
       // Elegir o crear cliente: la ventana completa de Clientes (ui_cliente.js). Al crear uno nuevo trae los 4 correos, la dirección y la verificación en Hacienda.
       // El cliente también queda guardado en la cuenta (así se ve igual en cualquier aparato y en la prefactura)
       const elegirCliente = (c) => {
-        cliente = c; actividadFactura = null; pintarCliente(); actualizar();
+        cliente = c; actividadFactura = null; correosOff = new Set(); pantalla?.correos([]); pintarCliente(); actualizar();
         asignarCliente(c).then((ok) => { if (ok && !terminado && cur?.cliente?.id === c.id) { cliente = cur.cliente; pintarCliente(); } });
       };
+      // Decisión de Emil (6 nov 2026): al abrir la ventana de cobrar, «Elegir cliente» va en ámbar
       const btnElegir = h('button.btn.ambar', { type: 'button', onclick: () => selectorCliente(app, { alElegir: elegirCliente }) }, 'Elegir cliente (factura)');
       const btnQuitarCli = h('button.btn.suave', { type: 'button', onclick: async () => { if (cur && (cur.lineas || []).some((l) => l.exoneracion)) { await quitarExo(true); } cliente = null; actividadFactura = null; pintarCliente(); asignarCliente(null); } }, 'Quitar cliente');
       const actEl = h('div.cobro-act', { hidden: true });
@@ -1555,6 +1575,10 @@ export default {
           (!cliente.correo && !sinCorreo()) ? h('div.act-aviso', correoActivo(app)
             ? 'Este cliente no tiene correo. La factura se emite igual, pero la copia impresa no le sirve como gasto o crédito: con el correo recibiría el archivo que sí le sirve. Puede agregarlo en Clientes.'
             : 'Este cliente no tiene correo guardado. La factura se emite igual. Hoy el sistema no envía correos: entregue el comprobante impreso. Puede agregar el correo en Clientes para cuando se active el envío.') : null,
+          correosDe().length > 1 ? h('div.correos-elegir',
+            h('div.et', 'Enviar la factura a:'),
+            ...correosDe().map((c) => h('label.correo-op', h('input', { type: 'checkbox', checked: !correosOff.has(c.toLowerCase()), onchange: (ev) => { if (ev.target.checked) correosOff.delete(c.toLowerCase()); else correosOff.add(c.toLowerCase()); pantalla?.correos([...correosOff]); pintarActividad(); } }), ' ' + c)),
+            correosDe().every((c) => correosOff.has(c.toLowerCase())) ? h('small.tenue', 'Sin ninguno marcado, la factura se emite pero no se envía por correo.') : null) : null,
           sinDireccion(cliente) ? h('div.act-aviso', 'Este cliente no tiene dirección guardada. La factura se emite igual y sale sin dirección; puede agregarla en Clientes si el cliente la quiere.') : null,
         ].filter(Boolean));
       }
@@ -1732,6 +1756,12 @@ export default {
             const sin = new Error('No se pudo comprobar si esta venta reemplaza a una factura anulada. Revise la conexión y toque «Cobrar» otra vez. No se cobró nada.');
             sin.sinCobrar = true; throw sin;
           }
+          // Si la cajera destildó algún correo, se guarda la elección ANTES de cobrar (la base la rechaza si la venta ya está cobrada). Sin cambios no se llama a nada.
+          if (cliente && correosOff.size && correosDe().length > 1) {
+            const elegidos = correosDe().filter((c) => !correosOff.has(c.toLowerCase()));
+            try { await api.ventaCorreos(ventaId, elegidos); }
+            catch (e3) { const sin = new Error('No se pudo guardar a qué correos enviar la factura. No se cobró nada. ' + (e3 && e3.message ? e3.message : '')); sin.sinCobrar = true; throw sin; }
+          }
           const rep = info.reemplaza ? reemplazo : null;
           comp = rep
             ? await cobrarReemplazo(ventaId, rep.original_id, aplicados, cliente ? cliente.id : null, app.terminal, cliente ? actividadFactura : null)
@@ -1814,7 +1844,7 @@ export default {
           // La página solo sabe que abrió la impresión: no puede saber si la persona la canceló o si salió el papel
           impEstado.textContent = fmt === 'carta'
             ? 'Se abrió la impresión en hoja carta o PDF (' + aj.copias + (aj.copias === 1 ? ' copia' : ' copias') + '). Si no salió, toque el botón otra vez.'
-            : 'Se abrió la impresión del tiquete (' + aj.copias + (aj.copias === 1 ? ' copia' : ' copias') + '). Si no salió, toque «Imprimir otra vez».';
+            : ''; // Decisión de Emil (6 nov 2026): se quita el aviso «Se abrió la impresión del tiquete de 80 mm…»; los errores sí se muestran
         } catch (e) {
           impEstado.className = 'tenue-linea msg-mal';
           impEstado.textContent = 'No se pudo imprimir: ' + textoDeError(e) + ' Toque el botón de imprimir otra vez; si sigue igual, avise a un administrador (Administración, Configuración).';
