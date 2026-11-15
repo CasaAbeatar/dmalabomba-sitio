@@ -61,6 +61,27 @@ const limpiaNombre = (n) => String(n || '').replace(/\s*\(en colones\)\s*/i, '')
 // Cantidad con su unidad; si la unidad es el colón es dinero y se escribe con ₡
 const cantR = (n, unidad) => (unidad === 'colon' ? money(n) : cantTxt(n, unidad));
 
+// Detalle de una línea para el modo resumido: a qué artículo, rubro y bodega entra, y por qué el sistema lo propone
+function detalleSeguro(cat, sociedadId, l) {
+  const sg = l.sugerencia || {};
+  const rub = (cat.categorias || []).find((x) => x.id === sg.categoria_id);
+  const ubs = (cat.ubicaciones || []).filter((u) => u.activo !== false);
+  let ub = sg.ubicacion_id ? ubs.find((u) => u.id === sg.ubicacion_id) : null;
+  if (!ub && sg.categoria_id) {
+    if (rub?.entrada_ubicacion_id) ub = ubs.find((u) => u.id === rub.entrada_ubicacion_id);
+    else if (rub?.entrada === 'local') ub = ubs.find((u) => u.tipo === 'local' && u.sociedad_id === sociedadId && u.predeterminada);
+    else ub = ubs.find((u) => u.tipo === 'bodega' && u.predeterminada);
+  }
+  const nombreRub = rub?.nombre || sg.categoria || '';
+  const por = sg.fuente ? String(FUENTES[sg.fuente] || '') : '';
+  const art = sg.articulo ? limpiaNombre(sg.articulo) : '';
+  const cant = sg.unidad && sg.unidad !== 'colon' ? cantTxt(Number(l.cantidad) || 0, sg.unidad) : '';
+  return h('span.rc-seg-art',
+    h('span.rc-seg-art-n', art || (nombreRub ? 'Artículo nuevo' : 'Sin artículo')),
+    h('small.rc-seg-art-d', [nombreRub ? 'Rubro: ' + nombreRub : '', ub ? 'Bodega: ' + ub.nombre : 'Bodega: por definir', cant ? 'Entra: ' + cant : ''].filter(Boolean).join(' · ')),
+    por ? h('small.rc-seg-art-p', 'Por qué: ' + por.replace(/^./, (c) => c.toLowerCase())) : (art ? null : h('small.rc-seg-art-p', 'Por qué: solo se conoce el rubro por el CABYS; se crea un artículo nuevo al recibir.')));
+}
+
 // Decidir un enlace de verdad guarda su alias (solo administración): el texto del proveedor queda como otra forma de nombrar ese artículo, para ese proveedor.
 // No se guarda alias si el texto solo difiere del nombre del artículo en mayúsculas, tildes, puntuación o espacios (eso es el mismo nombre, la base lo compara normalizado),
 // ni si el sistema ya lo conocía. Es un efecto secundario: si falla, la recepción ya quedó hecha y no se avisa como error.
@@ -266,7 +287,7 @@ async function abrirLista(ctx) {
     const ls = (f.lineas || []).filter(pendiente), puede = f.puede_recibir !== false;
     const niv = { verde: 0, ambar: 0, rojo: 0 };
     ls.forEach((l) => { niv[nivelRapido(l)]++; });
-    return { ls, puede, n: ls.length, niv, seguras: puede ? ls.filter(esSegura).length : 0, todasNoInv: ls.length > 0 && ls.every((l) => (l.sugerencia || {}).no_inventario) };
+    return { f, ls, puede, n: ls.length, niv, seguras: puede ? ls.filter(esSegura).length : 0, todasNoInv: ls.length > 0 && ls.every((l) => (l.sugerencia || {}).no_inventario) };
   };
   // Etapas por factura: primero se ven las verdes; al aceptarlas aparecen las ámbar; al resolverlas, las rojas
   const nivelEtapa = (l) => { const v = nivelRapido(l); return v === 'verde' ? 'verde' : v === 'ambar' ? 'ambar' : 'rojo'; };
@@ -371,7 +392,7 @@ async function abrirLista(ctx) {
       return h('div.rc-lin' + (marcada(f, l) ? '.marcada' : ''),
         caja, h('i.rc-lin-punto.' + (v === 'segura' ? 'ambar' : v), { 'aria-hidden': 'true', title: v === 'verde' ? 'Verde' : v === 'segura' ? 'Ámbar segura' : v === 'ambar' ? 'Ámbar: revisar' : 'Roja' }),
         h('span.rc-lin-doc', h('strong', proveedorTxt(f.proveedor_nombre)), h('small', 'N.° ' + numFactura(f.consecutivo) + ' · línea ' + l.linea + (conEmpresa ? ' · ' + (f.sociedad_nombre || '') : ''))),
-        h('span.rc-lin-art', h('span.rc-seg-desc', l.descripcion || ''), h('span.rc-seg-flecha', { 'aria-hidden': 'true' }, '→'), h('span.rc-seg-art', destino)),
+        h('span.rc-lin-art', h('span.rc-seg-desc', l.descripcion || ''), h('span.rc-seg-flecha', { 'aria-hidden': 'true' }, '→'), detalleSeguro(cat, f.sociedad_id, l)),
         h('span.rc-seg-cant.cifra', num(Number(l.cantidad) || 0, 3)),
         h('span.rc-lin-imp.cifra', money0(l.subtotal_crc)),
         puedeMarcar ? h('span.rc-lin-acc') : h('button.btn.chico', { type: 'button', onclick: () => abrirFactura(ctx, f.clave, { previa: f }) }, 'Revisar'));
@@ -461,7 +482,7 @@ async function abrirLista(ctx) {
       h('ul.rc-seguras', ...et.ls.map((l) => {
         const sg = l.sugerencia || {};
         const destino = sg.articulo ? limpiaNombre(sg.articulo) : (sg.categoria ? 'rubro «' + sg.categoria + '»' : 'sin artículo');
-        return h('li', h('span.rc-seg-desc', l.descripcion || ('Línea ' + l.linea)), h('span.rc-seg-flecha', { 'aria-hidden': 'true' }, '→'), h('span.rc-seg-art', destino), h('span.rc-seg-cant.cifra', num(Number(l.cantidad) || 0, 3)));
+        return h('li', h('span.rc-seg-desc', l.descripcion || ('Línea ' + l.linea)), h('span.rc-seg-flecha', { 'aria-hidden': 'true' }, '→'), detalleSeguro(cat, inf.f?.sociedad_id, l), h('span.rc-seg-cant.cifra', num(Number(l.cantidad) || 0, 3)));
       })));
   }
   // La factura entera quedó «No es de inventario»: sale de la lista y deja un aviso con «Deshacer»
@@ -556,7 +577,7 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
     poner(resultado, aviso('ok',
       h('p', h('strong', rec.length === 1 ? 'Se recibió 1 línea.' : 'Se recibieron ' + rec.length + ' líneas.'), repetidaTxt(repetida)),
       rec.length ? h('details.rc-res-det', h('summary', 'Ver qué entró'),
-        h('ul.inv-res-lista', rec.map((x) => h('li', `Línea ${x.linea}: ${limpiaNombre(x.articulo)}, ${cantR(x.cantidad, x.unidad)} a ${x.ubicacion}` + (x.vence_en ? ', vence el ' + dma(x.vence_en) : ', no vence') + (x.unidad === 'colon' ? '' : `, ${costoTxt(x.costo_unitario)} por ${unidadTxt(x.unidad, 1)}`) + ` (${money(x.valor)} sin IVA). Empresa de origen: ${x.sociedad_origen_nombre || 'sin dato'}.`)))) : null,
+        h('ul.inv-res-lista', rec.map((x) => h('li', `Línea ${x.linea}: ${limpiaNombre(x.articulo)}, ${cantR(x.cantidad, x.unidad)} a ${x.ubicacion}` + '' + (x.unidad === 'colon' ? '' : `, ${costoTxt(x.costo_unitario)} por ${unidadTxt(x.unidad, 1)}`) + ` (${money(x.valor)} sin IVA). Empresa de origen: ${x.sociedad_origen_nombre || 'sin dato'}.`)))) : null,
       ...(r.avisos || []).map((t) => h('p.inv-res-aviso', t))));
     resultado.scrollIntoView({ block: 'nearest' });
   }
@@ -797,7 +818,7 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
     const artFila = h('div.inv-campo-art.rc-f-art', h('span.etq', 'Artículo del inventario'), h('div.inv-art-fila', nombreArt, btnArt));
     const campoConv = h('label.etq.inv-c-conv.rc-f-conv', h('span', 'Presentación y conversión de unidades'), h('span.inv-con-unidad', h('span.inv-pre', 'Cada «' + (uFac(l) || 'unidad') + '» de la factura trae'), factor, h('span.inv-unidad.inv-u-art')), factorEco, avisoConv);
     const costoFila = h('div.inv-costo-fila.rc-costo', h('span.inv-costo-et', 'Costo sin IVA:'), costoTxtEl); // el costo sale de la factura: no se corrige a mano (si no cuadra, lo que se corrige es la conversión)
-    const mas = h('details.inv-detalles.rc-mas-campos', h('summary', 'Cantidad, dónde se guarda, vencimiento y costo'),
+    const mas = h('details.inv-detalles.rc-mas-campos', h('summary', 'Cantidad, dónde se guarda y costo'),
       h('div.inv-linea-campos', cantidad.el, h('label.etq.inv-c-ubic', 'Dónde se guarda', ubic),
         h('div.etq.inv-c-vence', h('span', 'Vence'), vence, venceEco, h('label.inv-casilla.chica', noVence, h('span', 'No vence'))), costoDet));
     const sugTxt = sugerenciaTxt(sug);
@@ -828,7 +849,7 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
       const motivos = [];
       if (sug.fuente !== 'memoria') motivos.push(sug.fuente ? 'Es una sugerencia del sistema, no una compra anterior de este proveedor (' + String(FUENTES[sug.fuente] || 'por parecido').replace(/^./, (c) => c.toLowerCase()) + ').' : 'No hay una compra anterior de este proveedor con lo mismo.');
       else if (sug.articulo_id && sug.articulo_id !== art.id) motivos.push('Se cambió el artículo que recordaba el sistema.');
-      if (sug.fuente === 'memoria' && sug.factor != null && Number(sug.factor) !== fv) motivos.push('La conversión es distinta a la de la vez pasada (' + num(sug.factor, 6) + ').');
+      if (sug.fuente === 'memoria' && sug.factor != null && Number(sug.factor) !== fv && !(pdfOk && Number(pdf.factor) === fv)) motivos.push('La conversión es distinta a la de la vez pasada (' + num(sug.factor, 6) + ').');
       if (pdfOk && !enColones() && Number(pdf.factor) !== fv) motivos.push('El PDF de la factura dice que cada unidad cobrada trae ' + num(pdf.factor, 6) + ' y aquí hay ' + num(fv, 6) + '.');
       else if (pdf && pdf.estado === 'revision' && pdf.regla === 'femsa_sub_unidad' && !enColones()) motivos.push('No se pudo confirmar la conversión con el PDF. ' + (pdf.motivo || ''));
       if (notaAuto && fv === 1) motivos.push('La conversión quedó en 1 porque el precio de la factura cuadra con unidades sueltas.');
@@ -945,7 +966,8 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
       leidoPdf2.textContent = pt.l2; leidoPdf2.hidden = !pt.l2;
       cantL1.textContent = num(l.cantidad, 3) + ' ' + uFac(l) + ' × ' + costoTxt(l.costo_unitario_factura);
       const c = costoCalculado(), r = art && refCosto.get(art.id), v = r && r.hay ? Number(r.precio_venta_sin_iva) : 0;
-      cantL2.textContent = enColones() ? 'Entra por su valor: ' + money(valorLinea()) + ' sin IVA' : art && c != null && c > 0 ? costoTxt(c) + ' por ' + unidadTxt(art.unidad, 1) + (v > 0 ? ' · ' + num(c / v * 100, 0) + ' % del precio de venta' : '') : 'sin IVA';
+      const entran = art && !enColones() ? Number(l.cantidad) * Number(leerFactor()) : 0;
+      cantL2.textContent = enColones() ? 'Entra por su valor: ' + money(valorLinea()) + ' sin IVA' : art && c != null && c > 0 ? (entran > 0 ? 'Entran ' + num(entran, 3) + ' ' + unidadTxt(art.unidad, entran) + ' · ' : '') + costoTxt(c) + ' por ' + unidadTxt(art.unidad, 1) + (v > 0 ? ' · ' + num(c / v * 100, 0) + ' % del precio de venta' : '') : 'sin IVA';
       const g = bolsa || grupoDeRubro(rubro.value);
       const donde = ubic.value ? (ubic.selectedOptions[0]?.textContent || '') : '';
       destL1.textContent = nombreRubro() || (sug.no_inventario ? 'No es de inventario (sugerido)' : 'Falta escoger el rubro');
@@ -995,13 +1017,13 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
       let fac = mismo && sug.factor != null ? Number(sug.factor) : sug.factor_sugerido != null ? Number(sug.factor_sugerido) : 1;
       // El nombre puede decir «8U» y la factura cobrar cada unidad suelta: si con ese número el costo por litro no es creíble y con 1 sí, se empieza en 1 (y se explica)
       notaAuto = '';
-      if (pdfOk && !enColones() && !(mismo && sug.factor != null && sug.fuente === 'memoria')) { fac = Number(pdf.factor); }
+      if (pdfOk && !enColones()) { fac = Number(pdf.factor); } // decisión 12 nov 2026: si el PDF confirma cuántas unidades trae la línea, manda el PDF sobre la memoria de la vez pasada
       else if (!(mismo && sug.factor != null && sug.fuente === 'memoria') && fac !== 1) { const r0 = revisarConversion({ descripcion: l.descripcion, subtotal: l.subtotal_crc, cantidad: l.cantidad, factorActual: fac }, (n) => money(n)); fac = r0.factor; if (r0.cambiado) notaAuto = r0.aviso; }
       factor.value = String(fac).replace('.', ',');
       if (!cantidadTocada) cantidad.poner(Math.round(Number(l.cantidad) * fac * 1000) / 1000);
       ubic.value = (mismo && sug.ubicacion_id) || ubicacionPorOmision(art) || '';
       const ven = mismo ? sug.vence_en : venceDe(art);
-      venceEditada = false; noVence.checked = !ven; vence.disabled = !ven; vence.value = ven || '';
+      venceEditada = false; noVence.checked = true; vence.disabled = true; vence.value = ''; // decisión 10 nov 2026: no se maneja vencimiento al recibir
       if (enColones()) aplicarColones();
       pintarFactor(); pintarCosto(); pintarVence(); pintarSem();
     }
@@ -1151,7 +1173,7 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
       if (previo.art) { art = articulos.find((a) => a.id === previo.art.id) || previo.art; pintarArticulo(false); }
       factor.value = previo.factor; cantidadTocada = previo.tocada;
       if (Number.isFinite(previo.cantidad)) cantidad.poner(previo.cantidad);
-      ubic.value = previo.ubic; vence.value = previo.vence; venceEditada = !!previo.editada; noVence.checked = previo.noVence; vence.disabled = previo.noVence;
+      ubic.value = previo.ubic; vence.value = ''; venceEditada = false; noVence.checked = true; vence.disabled = true;
       costoDet.open = previo.costoAbierto; costoInput.value = previo.costo;
       pintarFactor(); pintarCosto(); pintarVence();
     }
@@ -1192,7 +1214,7 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
       return h('article.inv-linea.rc-dec.decidida.recibida', { 'data-linea': l.linea },
         h('span.chip.ok', 'Recibida'),
         h('div.rc-dec-txt', h('strong', 'Línea ' + l.linea + ': ' + l.descripcion),
-          h('small', `${limpiaNombre(r.articulo) || 'Artículo'}: ${cantR(r.cantidad, r.unidad)} a ${r.ubicacion || 'sin dato'}` + (r.vence_en ? ', vence el ' + dma(r.vence_en) : ', no vence') + (r.costo_unitario != null && r.unidad !== 'colon' ? ', ' + costoTxt(r.costo_unitario) + ' por ' + unidadTxt(r.unidad, 1) + ' sin IVA' : '') + quien),
+          h('small', `${limpiaNombre(r.articulo) || 'Artículo'}: ${cantR(r.cantidad, r.unidad)} a ${r.ubicacion || 'sin dato'}` + '' + (r.costo_unitario != null && r.unidad !== 'colon' ? ', ' + costoTxt(r.costo_unitario) + ' por ' + unidadTxt(r.unidad, 1) + ' sin IVA' : '') + quien),
           r.lote_estado && r.lote_estado !== 'activo' ? h('small.tenue', 'El lote está ' + ({ agotado: 'agotado (ya se usó todo)', vencido: 'vencido', anulado: 'anulado' })[r.lote_estado] + (r.lote_cantidad_actual != null ? ' · quedan ' + cantR(r.lote_cantidad_actual, r.unidad) : '') + '.') : null),
         deshacer ? h('div.rc-dec-acc', deshacer, zona) : null);
     }

@@ -82,7 +82,7 @@ export default {
             h('span.chip' + (u.admin ? '.ok' : '.gris'), u.admin ? 'Administrador' : 'Caja'),
             u.activo ? null : h('span.chip.mal', 'Desactivado: no puede entrar'),
             otrasEmpresas(u).map((e) => h('span.chip.gris', 'También entra a ' + nombreLocal(e))),
-            u.ver_claves ? h('span.chip.' + (u.clave ? 'ok' : 'gris'), u.clave ? 'Clave: ' + u.clave : 'Clave sin guardar: póngala con «Ver o cambiar clave»') : null)),
+            u.debe_cambiar_pin ? h('span.chip.espera', 'Debe cambiar su clave al entrar') : null)),
         h('div.mt-btns', btnNombre, btnPin, btnAdmin, btnActivo));
     }
 
