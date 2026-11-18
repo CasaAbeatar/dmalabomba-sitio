@@ -377,12 +377,14 @@ export default {
        Pastilla pequeña «Ver SINPE» en la esquina; al tocarla abre una ventana flotante con la lista de solo lectura (filtro, hora del último aviso, «Refrescar» y refresco
        automático). Se cierra y no vuelve a abrirse sola. No muestra totales ni sumas ni conteos, no toca el cierre de turno y nada depende de ella (Emil, 17 nov 2026). Apagada la bandera, no existe. */
     let sinpeFlot = null;
-    function quitarSinpeFija() { sinpeFlot?.destruir(); sinpeFlot = null; }
+    const sinpeFila = h('div.sinpe-flot-fila', { hidden: true }); // lugar fijo de la pastilla, dentro del flujo de la caja: nunca tapa cajones ni botones
+    function quitarSinpeFija() { sinpeFlot?.destruir(); sinpeFlot = null; sinpeFila.hidden = true; }
     function sincronizarSinpeFija() {
       if (!vivo) return;
       if (!sinpeActivo()) { quitarSinpeFija(); return; }
       if (sinpeFlot || !cajaEl) return;
-      sinpeFlot = flotanteSinpe({ soc: socId, empresa: app.empresa?.codigo || 'soda' });
+      sinpeFlot = flotanteSinpe({ soc: socId, empresa: app.empresa?.codigo || 'soda', anclaje: sinpeFila });
+      sinpeFila.hidden = false;
     }
     const alBanderaSinpe = () => sincronizarSinpeFija();
     document.addEventListener('app:sinpe-bandera', alBanderaSinpe);
@@ -404,7 +406,7 @@ export default {
       barraAviso = h('div.avisos-caja');
       zonaEfectivo?.destruir(); zonaEfectivo = null;
       cajaEl = h('div.caja.v-' + vista,
-        barraAviso,
+        barraAviso, sinpeFila,
         h('div.caja-cuerpo',
           h('div.caja-izq', barraCuentas, buscadorWrap,
             h('section.caja-catalogo', { 'aria-label': 'Productos' }, tabsCajon, medioCat)),

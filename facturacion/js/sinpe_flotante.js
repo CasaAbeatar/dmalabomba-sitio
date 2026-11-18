@@ -8,7 +8,7 @@ import { sinpe as apiSinpe } from './api_sinpe.js';
 const ssGet = (k) => { try { const v = sessionStorage.getItem(k); return v === null ? null : JSON.parse(v); } catch { return null; } };
 const ssSet = (k, v) => { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch { /* sin almacenamiento: la marca «nuevo» vale solo mientras la pantalla está abierta */ } };
 
-export function flotanteSinpe({ soc, empresa = 'soda', api = apiSinpe, intervaloMs = 6000, intervaloCerradaMs = 15000 } = {}) {
+export function flotanteSinpe({ soc, empresa = 'soda', api = apiSinpe, intervaloMs = 6000, intervaloCerradaMs = 15000, anclaje = null } = {}) {
   cargarCssSinpe();
   const clave = 'fx_sinpe_vistos_' + (soc || '');
   const previo = ssGet(clave);
@@ -21,7 +21,7 @@ export function flotanteSinpe({ soc, empresa = 'soda', api = apiSinpe, intervalo
   const pintarPastilla = () => {
     marca.hidden = !nuevo;
     pastilla.setAttribute('aria-label', nuevo ? 'Ver la lista de SINPE: hay un SINPE nuevo' : 'Ver la lista de SINPE');
-    pastilla.hidden = abierto;
+    pastilla.classList.toggle('abierta', abierto);
   };
   const verIds = (r) => {
     const ids = (r?.pagos || []).map((p) => p.id);
@@ -64,7 +64,7 @@ export function flotanteSinpe({ soc, empresa = 'soda', api = apiSinpe, intervalo
   document.addEventListener('keydown', alTeclado);
   document.addEventListener('visibilitychange', alVolver);
   const timer = setInterval(sondear, intervaloCerradaMs);
-  document.body.append(pastilla); pintarPastilla(); sondear();
+  (anclaje || document.body).append(pastilla); if (anclaje) pastilla.classList.add('en-fila'); pintarPastilla(); sondear();
   return {
     el: pastilla, estaAbierta: () => abierto, hayNuevo: () => nuevo, sondear, cerrar: () => cerrar(false),
     destruir() {

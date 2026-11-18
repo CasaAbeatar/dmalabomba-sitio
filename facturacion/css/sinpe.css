@@ -77,9 +77,12 @@
 .sinpe-flot-ventana .sinpe-lista-caja{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;border:0;border-radius:0}
 .sinpe-flot-ventana .sinpe-banda{display:none}
 .sinpe-flot-ventana .sinpe-filas{flex:1 1 auto;min-height:0;max-height:none;overflow-y:auto;overscroll-behavior:contain}
+/* La pastilla vive en una fila propia de la caja (en el flujo): no flota sobre cajones, productos ni botones */
+.sinpe-flot-fila{display:flex;justify-content:flex-start;padding:0 0 .4rem}
+.sinpe-flot-fila[hidden]{display:none}
+.sinpe-flot-pastilla.en-fila{position:static;z-index:auto;min-height:36px;box-shadow:none}
+.sinpe-flot-pastilla.abierta{opacity:.6}
 @media(max-width:979px){
-  .sinpe-flot-pastilla{left:.7rem;bottom:calc(var(--barra-h,76px) + 10px)}
   .sinpe-flot-ventana{left:0;right:0;bottom:0;width:auto;max-height:70vh;max-height:70dvh;border-radius:16px 16px 0 0;border-bottom:0}
-  body:has(.opciones:not([hidden])) .sinpe-flot-pastilla,body:has(.caja.bus-activo) .sinpe-flot-pastilla{display:none}
 }
 @media(max-height:520px){.sinpe-flot-ventana{max-height:78vh;max-height:78dvh}}
