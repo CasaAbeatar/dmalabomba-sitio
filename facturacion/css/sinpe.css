@@ -77,12 +77,16 @@
 .sinpe-flot-ventana .sinpe-lista-caja{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;border:0;border-radius:0}
 .sinpe-flot-ventana .sinpe-banda{display:none}
 .sinpe-flot-ventana .sinpe-filas{flex:1 1 auto;min-height:0;max-height:none;overflow-y:auto;overscroll-behavior:contain}
-/* La pastilla vive en una fila propia de la caja (en el flujo): no flota sobre cajones, productos ni botones */
-.sinpe-flot-fila{display:flex;justify-content:flex-start;padding:0 0 .4rem}
+/* La pastilla vive al pie de la columna de la cuenta, a la derecha: fila de 0 de alto, la pastilla cuelga hacia abajo (no desplaza nada) */
+.sinpe-flot-fila{display:flex;justify-content:flex-end;height:0;margin-top:-.5rem;overflow:visible;position:relative;z-index:5}
 .sinpe-flot-fila[hidden]{display:none}
-.sinpe-flot-pastilla.en-fila{position:static;z-index:auto;min-height:36px;box-shadow:none}
+.sinpe-flot-pastilla.en-fila{position:static;z-index:auto;min-height:36px;box-shadow:none;margin-top:.9rem}
 .sinpe-flot-pastilla.abierta{opacity:.6}
 @media(max-width:979px){
+  /* celular y tableta: la pastilla cuelga bajo el final del contenido (a la derecha), por encima de la barra Ver cuenta / Cobrar; solo crece el final del desplazamiento */
+  .sinpe-flot-fila{margin-top:0}
+  .sinpe-flot-pastilla.en-fila{margin-top:.5rem}
+  .caja:has(.sinpe-flot-fila:not([hidden])){padding-bottom:calc(84px + 46px)}
   .sinpe-flot-ventana{left:0;right:0;bottom:0;width:auto;max-height:70vh;max-height:70dvh;border-radius:16px 16px 0 0;border-bottom:0}
 }
 @media(max-height:520px){.sinpe-flot-ventana{max-height:78vh;max-height:78dvh}}
