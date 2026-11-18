@@ -1,0 +1,62 @@
+/* Lista de consulta «SINPE Móvil recibidos» (caja, Express y administración). Líneas finas, sin negro, sin tiras que se deslizan de lado.
+   Diseño simétrico: nombre a la izquierda y monto a la derecha, con los mismos márgenes a ambos lados.
+   Soda: franja roja con letras ámbar. Pollos: franja ámbar con letras rojas. */
+.sinpe-cobro{margin:.5rem 0}
+.sinpe-lista-caja{--s-tinta:#24402f;--s-suave:#5d6a61;border:1px solid var(--linea2);border-radius:12px;background:#fdfbf7;overflow:hidden;font-family:var(--letra)}
+.sinpe-banda{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.45rem 1rem;font-weight:600;letter-spacing:.02em;background:var(--rojo);color:var(--ambar)}
+.sinpe-lista-caja[data-emp=pollos] .sinpe-banda{background:var(--ambar);color:var(--rojo-osc)}
+.sinpe-hoy{font-weight:500;font-size:.85rem}
+.sinpe-barra{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap;padding:.55rem 1rem;border-bottom:1px solid var(--linea)}
+.sinpe-ultimo{color:var(--s-tinta);font-size:.95rem;min-width:0;overflow-wrap:anywhere}
+.sinpe-buscar{padding:.55rem 1rem;border-bottom:1px solid var(--linea)}
+.sinpe-buscar .campo{width:100%}
+.sinpe-aviso{margin:.5rem 1rem;padding:.5rem .8rem;border:1px solid var(--borde-ambar);border-radius:10px;background:var(--ambar-suave);color:#7a4f00;font-size:.92rem;overflow-wrap:anywhere}
+.sinpe-filas{max-height:min(46vh,420px);overflow-y:auto}
+.sinpe-dia{margin:0;padding:.4rem 1rem;font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;color:var(--s-suave);background:#f6f0e4;border-top:1px solid var(--linea);border-bottom:1px solid var(--linea);font-weight:500}
+.sinpe-fila{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"i d" "m a";gap:.2rem 1rem;align-items:center;padding:.6rem 1rem;border-top:1px solid var(--linea)}
+.sinpe-dia+.sinpe-fila{border-top:0}
+.sinpe-izq{grid-area:i;display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
+.sinpe-der{grid-area:d;display:flex;flex-direction:column;align-items:flex-end;text-align:right;min-width:0;overflow-wrap:anywhere}
+.sinpe-fila>span:nth-of-type(1){grid-area:m}
+.sinpe-fila>:nth-child(4){grid-area:a;justify-self:end}
+.sinpe-fila small{color:var(--s-suave)}
+.sinpe-nombre{font-weight:600;color:var(--s-tinta)}
+.sinpe-monto{font-weight:600;font-size:1.15rem;color:var(--s-tinta)}
+.sinpe-fila.usado{background:#faf7f0}
+.sinpe-fila.usado .sinpe-nombre,.sinpe-fila.usado .sinpe-monto{color:var(--s-suave)}
+.sinpe-fila.prueba .sinpe-nombre::after{content:' · de prueba';font-weight:400;color:var(--s-suave);font-size:.85rem}
+.sinpe-chip{display:inline-flex;align-items:center;gap:.3rem;padding:.1rem .6rem;border-radius:999px;border:1px solid;font-size:.85rem;font-weight:500;background:#fff;white-space:nowrap}
+.sinpe-chip.neutro{color:var(--s-suave);border-color:var(--linea2)}
+.sinpe-vacio{margin:0;padding:.8rem 1rem;color:var(--s-suave);overflow-wrap:anywhere}
+@media(max-width:520px){
+  .sinpe-fila{grid-template-columns:minmax(0,1fr);grid-template-areas:"i" "d" "m" "a";gap:.15rem}
+  .sinpe-der{align-items:flex-start;text-align:left}
+  .sinpe-fila>:nth-child(4){justify-self:stretch}
+  .sinpe-fila>:nth-child(4) .btn,.sinpe-fila>button.btn{width:100%;min-height:44px}
+  .sinpe-filas{max-height:none}
+}
+/* Administración */
+.sinpe-admin{max-width:900px;margin:0 auto;padding:.5rem 0 2rem;color:var(--s-tinta,#24402f)}
+.sinpe-admin h2{font-size:1.4rem}
+.sinpe-admin-cab{margin-bottom:.8rem}
+.sinpe-admin-cab p{margin:.15rem 0 0;color:var(--tinta2)}
+.sinpe-admin .sinpe-filas{max-height:none}
+/* Bloque del cobro: botón «Escoger SINPE de la lista» y el SINPE escogido, con las mismas columnas y márgenes a ambos lados */
+.sinpe-escoger{--s-tinta:#24402f;--s-suave:#5d6a61;display:flex;flex-direction:column;gap:.6rem;font-family:var(--letra)}
+.sinpe-escoger-cab{display:flex;flex-direction:column;align-items:center;gap:.35rem;text-align:center}
+.sinpe-btn-escoger{min-height:48px;width:100%}
+.sinpe-escoger-cab .sinpe-nota{margin:0;color:var(--s-suave);font-size:.9rem}
+.sinpe-elegido{border:1px solid var(--borde-ok);border-radius:12px;background:var(--verde-suave);padding:.7rem 1rem;display:flex;flex-direction:column;gap:.4rem;color:var(--s-tinta)}
+.sinpe-elegido-fila{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.2rem 1rem}
+.sinpe-elegido-pie{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap}
+.sinpe-elegido .sinpe-nota{margin:0;color:var(--s-suave);font-size:.9rem;overflow-wrap:anywhere}
+.sinpe-izq small,.sinpe-der small{color:var(--s-suave)}
+@media(max-width:520px){.sinpe-elegido-fila{grid-template-columns:minmax(0,1fr)}.sinpe-elegido-fila .sinpe-der{align-items:flex-start;text-align:left}.sinpe-elegido-pie .btn{min-height:44px}}
+.sinpe-elegido-fila .sinpe-izq,.sinpe-elegido-fila .sinpe-der{grid-area:auto}
+/* Tarjeta fija «SINPE recibidos» en la caja: misma lista de consulta, con márgenes iguales a ambos lados y sin tiras laterales */
+.sinpe-fija-slot{margin:0 0 .6rem}
+.sinpe-fija-cab{display:flex;align-items:center;justify-content:space-between;gap:.8rem;margin:0 0 .4rem;padding:0 .2rem}
+.sinpe-fija-cab p{margin:0;color:var(--tinta2);font-size:.9rem;min-width:0;overflow-wrap:anywhere}
+.sinpe-fija-slot .sinpe-filas{max-height:130px}
+@media(max-width:520px){.sinpe-fija-cab{flex-direction:column;align-items:stretch;text-align:center}.sinpe-fija-cab .btn{min-height:44px}.sinpe-fija-slot .sinpe-filas{max-height:260px}}
+@media(max-width:979px){.sinpe-fija-slot{order:-1}}
