@@ -16,6 +16,7 @@ export function cargarCssSinpe() {
   });
 }
 const TZ = 'America/Costa_Rica';
+const horaConSegundos = (d) => new Intl.DateTimeFormat('es-CR', { timeZone: TZ, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date(d));
 const diaCR = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(d));
 const quitarTildes = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const lsGet = (k) => { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch { return []; } };
@@ -47,21 +48,22 @@ export function nombreDia(d, ahora) {
 
 // opciones: soc (id de la empresa), empresa ('soda'|'pollos'), alEscoger(pago) (si existe, cada SINPE se puede escoger para el cobro), alQuitar(pago),
 // ventaId / ventaNumero (a qué venta queda ligado un SINPE escogido: «Usado en la venta N»), api, intervaloMs
-export function listaSinpe({ soc, empresa = 'soda', alEscoger = null, alQuitar = null, ventaId = null, ventaNumero = '', api = apiSinpe, intervaloMs = 6000, titulo = 'SINPE Móvil recibidos' } = {}) {
+export function listaSinpe({ soc, empresa = 'soda', alEscoger = null, alQuitar = null, ventaId = null, ventaNumero = '', api = apiSinpe, intervaloMs = 6000, titulo = 'SINPE Móvil recibidos', alCargar = null } = {}) {
   cargarCssSinpe();
   const raiz = h('section.sinpe-lista-caja', { dataset: { emp: empresa }, 'aria-label': titulo });
-  let r = null, falla = '', cargando = false, muerto = false, consulta = '', timer = null, ultimoUsado = null;
+  let r = null, falla = '', cargando = false, muerto = false, consulta = '', timer = null, ultimoUsado = null, manualActiva = false, repetir = false, actualizadoEn = null;
   const clave = 'fx_sinpe_usados_' + (soc || '');
   const locales = new Map(lsGet(clave)); // id -> número de la venta donde se usó (respaldo en este equipo si la base no responde)
   const buscador = h('input.campo', { type: 'search', 'aria-label': 'Buscar por nombre o monto', placeholder: 'Nombre o monto', autocomplete: 'off', maxlength: 60, value: '' });
   buscador.addEventListener('input', () => { consulta = buscador.value; pintarFilas(); });
   const cuerpo = h('div.sinpe-filas', { role: 'list' });
   const ultimo = h('span.sinpe-ultimo', { role: 'status' }, 'Buscando los avisos del banco…');
-  const btnActualizar = h('button.btn.chico', { type: 'button', onclick: () => cargar(true) }, 'Actualizar ahora');
+  const actualizado = h('span.sinpe-act', { role: 'status' }, '');
+  const btnActualizar = h('button.btn.sinpe-refrescar', { type: 'button', onclick: () => cargar(true) }, 'Refrescar');
   const aviso = h('div.sinpe-aviso', { hidden: true, role: 'status' });
   raiz.append(
     h('div.sinpe-banda', h('span', titulo), h('span.sinpe-hoy', 'Más reciente primero')),
-    h('div.sinpe-barra', ultimo, btnActualizar),
+    h('div.sinpe-barra', h('div.sinpe-barra-txt', ultimo, actualizado), btnActualizar),
     h('div.sinpe-buscar', buscador),
     aviso, cuerpo);
 
@@ -70,8 +72,9 @@ export function listaSinpe({ soc, empresa = 'soda', alEscoger = null, alQuitar =
   function pintarFilas() {
     if (muerto) return;
     ultimo.textContent = r ? textoUltimoAviso(r) : (falla ? 'No se pudo consultar el banco ahora.' : 'Buscando los avisos del banco…');
-    btnActualizar.disabled = cargando; btnActualizar.textContent = cargando ? 'Actualizando…' : 'Actualizar ahora';
-    aviso.hidden = !falla; aviso.textContent = falla ? falla + ' Se puede tocar «Actualizar ahora» para intentar otra vez; el cobro no depende de esta lista.' : '';
+    btnActualizar.disabled = cargando && manualActiva; btnActualizar.textContent = cargando && manualActiva ? 'Actualizando…' : 'Refrescar';
+    actualizado.textContent = cargando && manualActiva ? 'Actualizando…' : (actualizadoEn ? 'Actualizado a las ' + horaConSegundos(actualizadoEn) : '');
+    aviso.hidden = !falla; aviso.textContent = falla ? falla + ' Se puede tocar «Refrescar» para intentar otra vez; el cobro no depende de esta lista.' : '';
     if (!r) { cuerpo.replaceChildren(h('p.sinpe-vacio', falla ? '' : 'Cargando los SINPE Móvil recibidos…')); return; }
     const todos = [...(r.pagos || [])].sort((a, b) => new Date(b.hora) - new Date(a.hora));
     const lista = todos.filter((p) => coincide(p, consulta));
@@ -108,11 +111,13 @@ export function listaSinpe({ soc, empresa = 'soda', alEscoger = null, alQuitar =
   function escoger(p) { ultimoUsado = p; marcar(p, true); try { alEscoger?.(p); } catch { /* el cobro sigue igual */ } }
   function quitar(p) { if (ultimoUsado && ultimoUsado.id === p.id) ultimoUsado = null; marcar(p, false); try { alQuitar?.(p); } catch { /* nada */ } }
   async function cargar(manual = false) {
-    if (cargando || muerto) return;
-    cargando = true; if (manual) pintarFilas();
-    try { const x = await api.lista(soc); if (muerto) return; if (x && x.activa !== false) { r = x; } falla = ''; }
+    if (muerto) return;
+    if (cargando) { if (manual) { repetir = true; manualActiva = true; pintarFilas(); } return; } // un toque en «Refrescar» durante un refresco automático pide otra consulta al terminar
+    cargando = true; manualActiva = manual; if (manual) pintarFilas();
+    try { const x = await api.lista(soc); if (muerto) return; if (x && x.activa !== false) { r = x; actualizadoEn = Date.now(); try { alCargar?.(x); } catch { /* nada */ } } falla = ''; }
     catch (e) { falla = 'No se pudieron consultar los SINPE Móvil (' + textoDeError(e) + ').'; }
-    cargando = false; pintarFilas();
+    cargando = false; manualActiva = false; pintarFilas();
+    if (repetir && !muerto) { repetir = false; cargar(true); }
   }
   const alVolver = () => { if (!document.hidden) cargar(); };
   document.addEventListener('visibilitychange', alVolver);
@@ -124,16 +129,17 @@ export function listaSinpe({ soc, empresa = 'soda', alEscoger = null, alQuitar =
   };
 }
 
-// Bloque del cobro con SINPE Móvil: botón «Escoger SINPE de la lista» (opcional), el SINPE escogido junto al pago y la diferencia de monto (solo informativa).
+// Bloque del cobro con SINPE Móvil. Decisión de Emil (17 nov 2026, 21:17 CR): un solo paso. Al elegir SINPE Móvil la lista de recibidos ya está a la vista, en línea bajo el medio de pago
+// (sin botón intermedio), con filtro, «Refrescar» y «Escoger este SINPE» en cada fila. Al escoger uno se llena el comprobante, se muestra el resumen con «Quitar» y la lista se recoge.
+// Quitar la elección vuelve a mostrar la lista. Escoger es opcional: «Cobrar» nunca depende de esto (la diferencia de monto es solo informativa).
 export function escogerSinpe({ soc, empresa = 'soda', ventaId, ventaNumero = '', total = 0, alCambiar = () => {}, api = apiSinpe } = {}) {
   cargarCssSinpe();
   const raiz = h('section.sinpe-escoger', { dataset: { emp: empresa }, 'aria-label': 'SINPE Móvil' });
-  let abierto = false, elegido = null, lista = null, conservado = false;
-  const btn = h('button.btn.primario.sinpe-btn-escoger', { type: 'button', 'aria-expanded': 'false', onclick: () => alternar() }, 'Escoger SINPE de la lista');
+  let elegido = null, lista = null, conservado = false, muerto = false;
   const nota = h('p.sinpe-nota', 'Es opcional: también se puede cobrar con SINPE Móvil sin escoger uno de la lista.');
   const hueco = h('div.sinpe-hueco');
   const tarjeta = h('div.sinpe-elegido', { hidden: true, role: 'status' });
-  raiz.append(h('div.sinpe-escoger-cab', btn, nota), tarjeta, hueco);
+  raiz.append(tarjeta, hueco, nota);
   const diferencia = (p) => {
     const d = Math.round((Number(p.monto) - Number(total)) * 100) / 100;
     if (d === 0) return 'El monto del SINPE coincide con el cobro.';
@@ -149,21 +155,19 @@ export function escogerSinpe({ soc, empresa = 'soda', ventaId, ventaNumero = '',
       h('div.sinpe-elegido-pie', h('span.sinpe-chip.neutro', '● Usado en la venta ' + (ventaNumero || '')), h('button.btn.chico', { type: 'button', onclick: () => quitar() }, 'Quitar')),
       h('p.sinpe-nota', diferencia(p)));
   }
-  function crearLista() {
+  function mostrarLista() {
+    if (lista || muerto || elegido) return;
     lista = listaSinpe({ soc, empresa, ventaId, ventaNumero, api,
-      alEscoger: (p) => { elegido = p; cerrar(); pintarElegido(); alCambiar(p); },
-      alQuitar: (p) => { if (elegido && elegido.id === p.id) { elegido = null; pintarElegido(); alCambiar(null); } } });
-    hueco.replaceChildren(lista.el);
+      alEscoger: (p) => { elegido = p; recoger(); pintarElegido(); alCambiar(p); },
+      alQuitar: (p) => { if (elegido && elegido.id === p.id) { elegido = null; pintarElegido(); alCambiar(null); mostrarLista(); } } });
+    hueco.replaceChildren(lista.el); nota.hidden = false;
   }
-  function cerrar() { abierto = false; btn.setAttribute('aria-expanded', 'false'); btn.textContent = elegido ? 'Cambiar el SINPE escogido' : 'Escoger SINPE de la lista'; if (lista) { lista.destruir(); lista = null; } hueco.replaceChildren(); }
-  function alternar() {
-    if (abierto) { cerrar(); return; }
-    abierto = true; btn.setAttribute('aria-expanded', 'true'); btn.textContent = 'Cerrar la lista'; crearLista();
-  }
-  function quitar() { const p = elegido; elegido = null; pintarElegido(); if (p) { try { api.usar(p.id, false, null).catch(() => {}); } catch { /* nada */ } const k = 'fx_sinpe_usados_' + (soc || ''); const m = new Map(lsGet(k)); m.delete(p.id); lsSet(k, [...m]); } cerrar(); alCambiar(null); }
+  function recoger() { if (lista) { lista.destruir(); lista = null; } hueco.replaceChildren(); nota.hidden = true; }
+  function quitar() { const p = elegido; elegido = null; pintarElegido(); if (p) { try { api.usar(p.id, false, null).catch(() => {}); } catch { /* nada */ } const k = 'fx_sinpe_usados_' + (soc || ''); const m = new Map(lsGet(k)); m.delete(p.id); lsSet(k, [...m]); } alCambiar(null); mostrarLista(); }
+  mostrarLista();
   return {
     el: raiz, elegido: () => elegido,
     conservar() { conservado = true; }, // el cobro salió: el SINPE queda «Usado en la venta N»
-    destruir() { if (elegido && !conservado) quitar(); if (lista) lista.destruir(); },
+    destruir() { muerto = true; if (elegido && !conservado) quitar(); recoger(); },
   };
 }

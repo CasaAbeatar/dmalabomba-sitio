@@ -9,7 +9,8 @@ import { esTransitorio, esPinObligatorio } from './api.js';
 import { reemplazoInfo, cobrarReemplazo, esRespuestaDeNegocio, tiposIdentificacion, avisoTipoId, correoActivo } from './api_documentos.js';
 import { cargarBanderaSinpe } from './api_sinpe.js';
 import { sinpeActivo } from './bandera_sinpe.js';
-import { escogerSinpe, listaSinpe } from './ui_sinpe.js';
+import { escogerSinpe } from './ui_sinpe.js';
+import { flotanteSinpe } from './sinpe_flotante.js';
 import { TARIFAS_IVA, tarifaDeLinea, desgloseIva, tarifaHabitual } from './iva.js';
 import { infoActividad, textoActividad } from './actividades.js';
 import { ordenarMenu } from './orden_menu.js';
@@ -372,27 +373,16 @@ export default {
       form.enfocar();
     }
 
-    /* ---------- Tarjeta fija «SINPE recibidos» (bandera sinpe_tarjeta) ----------
-       Lista de solo lectura, visible sin abrir un cobro: filas individuales, con filtro, hora del último aviso y refresco cada pocos segundos.
-       No muestra totales ni sumas ni conteos, no toca el cierre de turno y nada depende de ella (Emil, 17 nov 2026). Apagada la bandera, no existe. */
-    let sinpeFija = null;
-    const sinpeSlot = h('div.sinpe-fija-slot', { hidden: true });
-    function quitarSinpeFija() { sinpeFija?.destruir(); sinpeFija = null; sinpeSlot.replaceChildren(); sinpeSlot.hidden = true; }
+    /* ---------- Lista flotante «SINPE» (bandera sinpe_tarjeta) ----------
+       Pastilla pequeña «Ver SINPE» en la esquina; al tocarla abre una ventana flotante con la lista de solo lectura (filtro, hora del último aviso, «Refrescar» y refresco
+       automático). Se cierra y no vuelve a abrirse sola. No muestra totales ni sumas ni conteos, no toca el cierre de turno y nada depende de ella (Emil, 17 nov 2026). Apagada la bandera, no existe. */
+    let sinpeFlot = null;
+    function quitarSinpeFija() { sinpeFlot?.destruir(); sinpeFlot = null; }
     function sincronizarSinpeFija() {
       if (!vivo) return;
       if (!sinpeActivo()) { quitarSinpeFija(); return; }
-      if (sinpeFija || !cajaEl) return;
-      let abierta = true;
-      try { const g = localStorage.getItem('fx_sinpe_fija_abierta'); abierta = g === null ? window.matchMedia('(min-width: 980px) and (min-height: 900px)').matches : g === '1'; } catch { abierta = true; }
-      const lista = listaSinpe({ soc: socId, empresa: app.empresa?.codigo || 'soda', intervaloMs: 6000, titulo: 'SINPE recibidos' });
-      const cuerpo = h('div.sinpe-fija-cuerpo', { hidden: !abierta }, lista.el);
-      const btn = h('button.btn.chico', { type: 'button', 'aria-expanded': String(abierta), onclick: () => {
-        const ab = cuerpo.hidden; cuerpo.hidden = !ab; btn.setAttribute('aria-expanded', String(ab)); btn.textContent = ab ? 'Ocultar la lista' : 'Mostrar la lista de SINPE';
-        try { localStorage.setItem('fx_sinpe_fija_abierta', ab ? '1' : '0'); } catch { /* sin almacenamiento */ }
-      } }, abierta ? 'Ocultar la lista' : 'Mostrar la lista de SINPE');
-      sinpeSlot.replaceChildren(h('div.sinpe-fija-cab', h('p', 'SINPE Móvil que avisó el banco. Solo para consultar: el cobro no depende de esta lista.'), btn), cuerpo);
-      sinpeSlot.hidden = false;
-      sinpeFija = lista;
+      if (sinpeFlot || !cajaEl) return;
+      sinpeFlot = flotanteSinpe({ soc: socId, empresa: app.empresa?.codigo || 'soda' });
     }
     const alBanderaSinpe = () => sincronizarSinpeFija();
     document.addEventListener('app:sinpe-bandera', alBanderaSinpe);
@@ -416,7 +406,7 @@ export default {
       cajaEl = h('div.caja.v-' + vista,
         barraAviso,
         h('div.caja-cuerpo',
-          h('div.caja-izq', sinpeSlot, barraCuentas, buscadorWrap,
+          h('div.caja-izq', barraCuentas, buscadorWrap,
             h('section.caja-catalogo', { 'aria-label': 'Productos' }, tabsCajon, medioCat)),
           h('div.caja-der', asideCuenta)),
         barraMovil);
@@ -1219,8 +1209,7 @@ export default {
             h('div.total-fila', h('span.et', 'Total a pagar (IVA incluido)'), h('div.total-monto', { 'aria-live': 'polite' }, money(v.total))),
             h('button.btn.primario.grande.btn-cobrar-aside', { type: 'button', disabled: !puede, onclick: seguro(abrirCobro) }, 'Cobrar'),
             v.tipo_servicio === 'buffet' ? h('div.fila-espera',
-              h('button.btn.ambar.grande.btn-espera', { type: 'button', disabled: !cur.lineas.length, onclick: seguro(() => ponerEnEspera(false)) }, 'Poner en espera'),
-              h('button.btn.ambar.grande.btn-espera-pref', { type: 'button', disabled: !cur.lineas.length, onclick: seguro(() => ponerEnEspera(true)) }, 'En espera e imprimir prefactura')) : null),
+              h('button.btn.ambar.grande.btn-espera', { type: 'button', disabled: !cur.lineas.length, onclick: seguro(() => ponerEnEspera(true)) }, 'En espera e imprimir prefactura')) : null),
           h('div.acciones-cuenta', prefBtn, h('button.btn.peligro' + (prefBtn ? '' : '.ancho'), { type: 'button', onclick: anularCuenta }, 'Anular esta cuenta'))));
       const nuevo = asideCuenta.querySelector('.cuenta-lineas');
       nuevo.scrollTop = irAlFinal ? nuevo.scrollHeight : scroll;
