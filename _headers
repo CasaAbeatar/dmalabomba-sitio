@@ -16,3 +16,6 @@ https://:project.pages.dev/*
   X-Robots-Tag: noindex
 https://:version.:project.pages.dev/*
   X-Robots-Tag: noindex
+/kit-caja/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-cache
