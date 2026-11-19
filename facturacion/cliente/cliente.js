@@ -478,6 +478,24 @@ else {
 try { navigator.wakeLock && navigator.wakeLock.request('screen').catch(() => {}); } catch { /* nada */ }
 document.addEventListener('visibilitychange', () => { rotador.pausar(document.hidden); if (!document.hidden) { try { navigator.wakeLock && navigator.wakeLock.request('screen').catch(() => {}); } catch { /* nada */ } } });
 addEventListener('contextmenu', (e) => e.preventDefault());
+// Mouse del administrador: al moverlo aparece el cursor y el botón «Cerrar pantalla»; a los 3 s sin moverlo se oculta otra vez.
+// Cerrar a propósito avisa a la caja para que no la vuelva a abrir sola (vuelve con el icono Facturador, al recargar la caja o al cambiar las pantallas).
+try {
+  let ox = -1, oy = -1, tMouse = null;
+  addEventListener('mousemove', (e) => {
+    if (ox >= 0 && Math.abs(e.clientX - ox) + Math.abs(e.clientY - oy) < 3) return;
+    ox = e.clientX; oy = e.clientY;
+    document.body.classList.add('con-mouse'); clearTimeout(tMouse);
+    tMouse = setTimeout(() => document.body.classList.remove('con-mouse'), 3000);
+  }, { passive: true });
+  const bCerrar = document.getElementById('cerrar-cli');
+  if (bCerrar) bCerrar.addEventListener('click', () => {
+    enviar({ evento: 'cerrar-a-mano', payload: { ts: Date.now() } });
+    try { if (document.fullscreenElement) document.exitFullscreen(); } catch { /* nada */ }
+    setTimeout(() => { try { window.close(); } catch { /* nada */ } }, 150);
+    setTimeout(() => { if (!window.closed) bCerrar.textContent = 'Cierre con Alt+F4'; }, 900);
+  });
+} catch { /* sin mouse */ }
 addEventListener('dragstart', (e) => e.preventDefault());
 addEventListener('resize', () => { if (cliente) { repintarCliente(); } if (vista === 'cuenta') ajustarTotalCuenta(); });
 try { document.fonts && document.fonts.addEventListener && document.fonts.addEventListener('loadingdone', () => { if (cliente) repintarCliente(); }); document.fonts && document.fonts.load && document.fonts.load('700 1em "Atkinson Hyperlegible"').catch(() => {}); } catch { /* nada */ }
