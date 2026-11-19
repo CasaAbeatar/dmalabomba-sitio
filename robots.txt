@@ -1,2 +1,4 @@
 User-agent: *
 Disallow: /facturacion/
+
+Sitemap: https://www.dmalabomba.com/sitemap.xml

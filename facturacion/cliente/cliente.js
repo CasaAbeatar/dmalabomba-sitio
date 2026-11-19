@@ -371,22 +371,34 @@ async function pedirConfig() {
 }
 
 let pidiendo = false;
+// El navegador anota en la consola cada intento fallido de llegar al servidor local (no se puede evitar desde la página). En la computadora de caja el servidor del kit siempre está
+// y un fallo ahí SÍ es una avería: se sigue preguntando cada minuto. En cualquier otro aparato (administrador, celular, quien abre la dirección sin el kit) el servidor nunca
+// responde: tras el primer fallo se espera 5, 10, 20 y hasta 30 minutos entre intentos, para no llenar la consola ni los monitores de errores.
+const LLAVE_LOCAL = 'fx_cliente_servidor_local';
+let localRespondio = false; try { localRespondio = localStorage.getItem(LLAVE_LOCAL) === '1'; } catch { /* sin almacenamiento: se trata como aparato sin servidor */ }
+let fallosLocal = 0, noAntesDe = 0;
 // La publicidad sale de la carpeta Publicidad del Escritorio de la computadora (decisión de Emil, 5 y 14 nov 2026): sin internet ni base de datos.
 async function pedirAnuncios() {
   if (params.get('demo')) return;
   if (Date.now() - ultimaConfig > 10 * 60 * 1000) { ultimaConfig = Date.now(); pedirConfig(); }
-  if (pidiendo) return;
+  if (pidiendo || Date.now() < noAntesDe) return;
   pidiendo = true;
   try {
     const r = await fetch(LOCAL + '/lista?e=' + encodeURIComponent(empresaActual || 'ninguna'), { cache: 'no-store', credentials: 'omit' });
     if (!r.ok) throw new Error('http ' + r.status);
     const datos = await r.json();
+    fallosLocal = 0; noAntesDe = 0;
+    if (!localRespondio) { localRespondio = true; try { localStorage.setItem(LLAVE_LOCAL, '1'); } catch { /* nada */ } }
     const lista = (datos && Array.isArray(datos.anuncios) ? datos.anuncios : []).map((a, n) => ({
       id: a.carpeta + '/' + a.nombre, tipo: a.tipo === 'video' ? 'video' : 'imagen', segundos: SEG_FOTO, orden: n,
       url: LOCAL + '/a/' + encodeURIComponent(a.carpeta) + '/' + encodeURIComponent(a.nombre) + '?v=' + encodeURIComponent(String(a.mod || '')),
     }));
     await rotador.sincronizar(lista, { soloMostrar: true });
-  } catch (e) { aviso('no se pudo leer la carpeta de publicidad (¿está corriendo el servidor del kit?):', e && e.message); }
+  } catch (e) {
+    fallosLocal++;
+    if (!localRespondio) noAntesDe = Date.now() + Math.min(30, 5 * 2 ** (fallosLocal - 1)) * 60 * 1000;
+    aviso('no se pudo leer la carpeta de publicidad (¿está corriendo el servidor del kit?):', e && e.message);
+  }
   finally { pidiendo = false; }
 }
 

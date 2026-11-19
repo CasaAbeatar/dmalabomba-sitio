@@ -76,6 +76,20 @@ window.addEventListener('unhandledrejection', (ev) => {
   ultimoAviso = { t: Date.now(), m };
   toast(m, 'error', 7000);
 });
+// Lo mismo para los errores que se lanzan de golpe (no son promesas), por ejemplo dentro de un botón: se anotan en la consola y sale el mismo aviso, sin romper nada más.
+// Los errores de carga de imágenes o archivos (sin objeto de error) y los de otros orígenes («Script error.») no traen datos útiles: se ignoran.
+window.addEventListener('error', (ev) => {
+  try {
+    const e = ev.error;
+    if (!e) return;
+    if (e?.name === 'AbortError' || esSesionVencida(e)) return;
+    console.error('Error no atendido:', e, ev.filename ? '(' + String(ev.filename).split('/').slice(-2).join('/') + ':' + ev.lineno + ')' : '');
+    const m = textoDeError(e);
+    if (m === ultimoAviso.m && Date.now() - ultimoAviso.t < 2500) return;
+    ultimoAviso = { t: Date.now(), m };
+    toast(m, 'error', 7000);
+  } catch { /* el manejador de errores nunca debe fallar él mismo */ }
+});
 
 /* ---------- Campo de clave (lo usan el inicio de sesión y «Entrar de nuevo») ---------- */
 // Un solo campo que se escribe con el teclado del aparato (en el celular sale el teclado de números). PIN FINAL (decisión de Emil, 4 nov 2026): la pantalla NO revela el largo del PIN:
@@ -517,7 +531,7 @@ function abrirAyudaSinRed() {
   modal({
     titulo: 'Si no hay internet', ancho: 600,
     contenido: h('div.ayuda-red',
-      h('p.ayuda-red-intro', 'Deje esta pantalla abierta. Cuando la conexión vuelva, el aviso amarillo se quita; si tarda, toque «Revisar ahora».'),
+      h('p.ayuda-red-intro', 'Deje esta pantalla abierta. Cuando la conexión vuelva, el aviso ámbar se quita; si tarda, toque «Revisar ahora».'),
       bloque('Qué hacer', [
         'Si el local tiene un segundo internet (los datos de un celular o el otro router), conecte la caja a ese y toque «Revisar ahora».',
         'Si no hay ninguna forma de conectarse, llame a la persona encargada. Solo ella usa el talonario de comprobantes provisionales, si el local lo tiene. No entregue notas escritas a mano: no son comprobantes.',
