@@ -122,7 +122,7 @@ const VIDA_CATALOGO = 5 * 60 * 1000;
 export function invalidarCatalogo(soc) { versionCatalogo++; if (soc) cacheCatalogo.delete(soc); else cacheCatalogo.clear(); }
 const CAMBIA_CATALOGO = /^fx_(producto_guardar|cajon_guardar|precios_lote)$/;
 // Solo las consultas (no cambian datos) se repiten solas una vez si falla la red. Una escritura NUNCA se repite sola.
-const SOLO_LECTURA = /^fx_(sinpe_(flags|lista)|contexto|catalogo|clientes|venta|ventas_abiertas|turno_estado|turno_sugerencia_apertura|turno_informes?|movimientos_efectivo|turnos|salidas|comprobante|comprobantes|comprobante_nc|comprobante_saldos|comprobante_xml|listados2?|documentos|documentos_pagina|alertas|usuarios|recibidas?|respuesta_recibida|producto_historial|ia_uso|ia_informe_ultimo|ia_informes_negocio|ia_informes_semanales|ia_informe_semanal|bodega_tablero|bodega_personas|venta_reemplazo_info|nota_calcular|cabys_buscar|cabys_verificar|inv_(alertas|alertas_resumen|articulos|cabys_reglas|cabys_sugerencia|catalogos|conteos?|equivalencias|existencias|factura|factura_estado|lotes|mermas|movimientos|notas_proveedor|pendientes|valorizacion))$/;
+const SOLO_LECTURA = /^fx_(sinpe_(flags|lista|ref_revisar|adm_(caja|sin_factura|conciliacion|informe_mes|estadistica|serie_horas|versiones))|contexto|catalogo|clientes|venta|ventas_abiertas|turno_estado|turno_sugerencia_apertura|turno_informes?|movimientos_efectivo|turnos|salidas|comprobante|comprobantes|comprobante_nc|comprobante_saldos|comprobante_xml|listados2?|documentos|documentos_pagina|alertas|usuarios|recibidas?|respuesta_recibida|producto_historial|ia_uso|ia_informe_ultimo|ia_informes_negocio|ia_informes_semanales|ia_informe_semanal|bodega_tablero|bodega_personas|venta_reemplazo_info|nota_calcular|cabys_buscar|cabys_verificar|inv_(alertas|alertas_resumen|articulos|cabys_reglas|cabys_sugerencia|catalogos|conteos?|equivalencias|existencias|factura|factura_estado|lotes|mermas|movimientos|notas_proveedor|pendientes|valorizacion))$/;
 
 // Todos los módulos llaman a sb.rpc: aquí se les da tiempo máximo, un reintento en las consultas y mensajes claros en las fallas de red.
 const rpcOriginal = sb.rpc.bind(sb);
@@ -279,7 +279,7 @@ export const api = {
 // esperando para siempre con el botón apagado. Pasado el tiempo sale un error de clase 'tiempo' y NO se repite sola: la función pudo haber hecho su trabajo (mandar un correo,
 // responder a Hacienda), así que el texto pide revisar antes de volver a intentarlo. Las consultas puras (la cédula) usan el texto de lectura.
 const TOPE_FUNCION = 60000;
-const TOPE_FUNCION_DE = { 'facturador-cedula': 20000, 'facturas-recibidas': 120000 }; // la cédula espera lo que tarda Hacienda; revisar el correo puede traer muchas facturas
+const TOPE_FUNCION_DE = { 'facturador-cedula': 20000, 'facturas-recibidas': 120000, 'claude-asistente': 115000, 'factura-pdf': 45000 }; // la cédula espera lo que tarda Hacienda; revisar el correo puede traer muchas facturas
 const FUNCION_DE_LECTURA = new Set(['facturador-cedula']);
 async function pedirFuncion(nombre, cuerpo, opciones, token) {
   const ctrl = new AbortController();
