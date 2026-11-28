@@ -115,6 +115,12 @@ function Variante($nombre, $version, $serie, $modo = "normal") {
   $os = [IO.File]::ReadAllText("$d\ota serie.ps1", [Text.Encoding]::UTF8)
   [IO.File]::WriteAllText("$d\ota serie.ps1", ([regex]::Replace($os, '(\$OtaSerie\s*=\s*)\d+', ('${1}' + $serie))), $u8)
   if ($modo -eq "latido-roto") { [IO.File]::WriteAllText("$d\11 latido.ps1", "Start-Sleep 300`r`n", $u8) }
+  if ($modo -eq "asegurar-marca") {
+    # el 23 de esta version es DISTINTO del instalado: si su marca aparece en la bitacora, corrio el codigo recien copiado
+    $a23 = [IO.File]::ReadAllText("$d\23 asegurar ordenes.ps1", [Text.Encoding]::UTF8)
+    $a23 = $a23.Replace('if ($hayProblemas) {', 'Write-Output "CAMBIO: marca del 23 nuevo (codigo recien copiado)"' + "`r`n" + 'if ($hayProblemas) {')
+    [IO.File]::WriteAllText("$d\23 asegurar ordenes.ps1", $a23, $u8)
+  }
   if ($modo -eq "asegurar-roto") { [IO.File]::WriteAllText("$d\23 asegurar ordenes.ps1", "Write-Output 'PROBLEMA: falla simulada de la prueba'`r`nthrow 'falla simulada de la prueba'`r`n", $u8) }
   return $d
 }
@@ -328,14 +334,15 @@ Unregister-ScheduledTask -TaskName $TS -TaskPath $TP -Confirm:$false
 Unregister-ScheduledTask -TaskName $TN -TaskPath $TP -Confirm:$false
 foreach ($p in @(Receptores)) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
 Start-Sleep -Seconds 2
-$k41 = Variante "v41" "4.1 prueba" 41
+$k41 = Variante "v41" "4.1 prueba" 41 "asegurar-marca"
 $srv41 = Paquete $k41 "v41"
 Remove-Item "$datDir\eventos pendientes.jsonl" -Force -ErrorAction SilentlyContinue
 $cod = Actualizar "PruebaOtaV41" "$srv41\manifiesto.json" 60
 Ok ((Version-De) -eq "4.1 prueba") ("8) la PC quedo en 4.1 (es: " + (Version-De) + ")")
 $la = Log-Act
-$iA = $la.LastIndexOf("Ordenes (al aplicar 4.1 prueba) CAMBIO: tareas programadas registradas"); $iR = $la.LastIndexOf("Archivos cambiados")
-Ok (($iA -ge 0) -and ($iR -gt $iA)) ("8) la bitacora muestra el paso ANTES de 'Archivos cambiados ... Relanzar' (posiciones " + $iA + " < " + $iR + ")")
+$iA = $la.LastIndexOf("Ordenes (al aplicar 4.1 prueba) CAMBIO: marca del 23 nuevo"); $iR = $la.LastIndexOf("Archivos cambiados"); $i0 = $la.LastIndexOf("Aplicando 4.1 prueba")
+Ok (($i0 -ge 0) -and ($iA -gt $i0) -and ($iR -gt $iA)) ("8) dentro de Aplicar, el paso corre con el codigo RECIEN COPIADO (marca del 23 nuevo) despues de copiar y ANTES de 'Archivos cambiados ... Relanzar' (posiciones " + $i0 + " < " + $iA + " < " + $iR + ")")
+Ok ($la -match "Ordenes \(corrida\) CAMBIO: tareas programadas registradas") "8) y en esa misma corrida, antes de mirar la ventana, ya habia registrado las tareas que faltaban")
 Ok (((Tarea $TN) -ne $null) -and ((Tarea $TS) -ne $null)) "8) las dos tareas de ordenes estan registradas"
 $t = 0; while ((@(Receptores).Count -eq 0) -and $t -lt 40) { Start-Sleep -Seconds 2; $t += 2 }
 Ok (@(Receptores).Count -eq 1) "8) el receptor esta corriendo"

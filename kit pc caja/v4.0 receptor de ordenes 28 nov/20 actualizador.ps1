@@ -240,6 +240,7 @@ function Asegurar-Ordenes($motivo) {
     $sal = Join-Path $Ota "asegurar ordenes.salida.txt"
     $ps = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
     $p = Start-Process -FilePath $ps -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $s + '" -Raiz "' + $Raiz + '"') -WindowStyle Hidden -PassThru -RedirectStandardOutput $sal -RedirectStandardError ($sal + ".err")
+    $null = $p.Handle   # sin esto, en PowerShell 5.1 el codigo de salida puede quedar vacio
     if (-not $p.WaitForExit(120000)) { try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch { $null = 1 }; Log ("Ordenes (" + $motivo + "): el paso de asegurar tardo mas de 120 s y se detuvo; se reintenta en la proxima corrida"); return }
     $lineas = @(); if (Test-Path -LiteralPath $sal) { $lineas = @(Get-Content -LiteralPath $sal -Encoding UTF8 -ErrorAction SilentlyContinue | Where-Object { $_ -and $_.Trim() }) }
     $cambios = @($lineas | Where-Object { $_ -like "CAMBIO: *" } | ForEach-Object { $_.Substring(8) })
