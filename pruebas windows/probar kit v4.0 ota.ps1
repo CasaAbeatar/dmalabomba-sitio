@@ -342,7 +342,8 @@ Ok ((Version-De) -eq "4.1 prueba") ("8) la PC quedo en 4.1 (es: " + (Version-De)
 $la = Log-Act
 $iA = $la.LastIndexOf("Ordenes (al aplicar 4.1 prueba) CAMBIO: marca del 23 nuevo"); $iR = $la.LastIndexOf("Archivos cambiados"); $i0 = $la.LastIndexOf("Aplicando 4.1 prueba")
 Ok (($i0 -ge 0) -and ($iA -gt $i0) -and ($iR -gt $iA)) ("8) dentro de Aplicar, el paso corre con el codigo RECIEN COPIADO (marca del 23 nuevo) despues de copiar y ANTES de 'Archivos cambiados ... Relanzar' (posiciones " + $i0 + " < " + $iA + " < " + $iR + ")")
-Ok ($la -match "Ordenes \(corrida\) CAMBIO: tareas programadas registradas") "8) y en esa misma corrida, antes de mirar la ventana, ya habia registrado las tareas que faltaban")
+$iC = $la.LastIndexOf("Ordenes (corrida) CAMBIO: tareas programadas registradas"); $iP = $la.LastIndexOf("permisos de la carpeta ordenes corregidos")
+Ok (($iC -gt $iP) -and ($iC -lt $i0)) "8) y en esa misma corrida, ANTES de aplicar y de mirar la ventana, ya habia registrado las tareas que faltaban (paso de cada corrida)"
 Ok (((Tarea $TN) -ne $null) -and ((Tarea $TS) -ne $null)) "8) las dos tareas de ordenes estan registradas"
 $t = 0; while ((@(Receptores).Count -eq 0) -and $t -lt 40) { Start-Sleep -Seconds 2; $t += 2 }
 Ok (@(Receptores).Count -eq 1) "8) el receptor esta corriendo"
