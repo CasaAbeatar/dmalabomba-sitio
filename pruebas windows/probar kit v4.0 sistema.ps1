@@ -46,13 +46,14 @@ Dice "2) Tareas programadas del receptor"
 . "$C\config.ps1"; . "$C\funciones.ps1"; . "$C\funciones v3.ps1"
 $msg = ""; try { $msg = Registrar-Tareas-Ordenes } catch { $msg = "ERROR: " + $_.Exception.Message }
 Dice ("   " + $msg)
+Dice ("   Orden en sesion: grupo=" + (Get-ScheduledTask -TaskName "La Bomba Kit - Orden en sesion" -TaskPath "\La Bomba\").Principal.GroupId + " nivel=" + (Get-ScheduledTask -TaskName "La Bomba Kit - Orden en sesion" -TaskPath "\La Bomba\").Principal.RunLevel)
 $t1 = Get-ScheduledTask -TaskName "La Bomba Kit - Ordenes" -TaskPath "\La Bomba\" -ErrorAction SilentlyContinue
 $t2 = Get-ScheduledTask -TaskName "La Bomba Kit - Orden en sesion" -TaskPath "\La Bomba\" -ErrorAction SilentlyContinue
 Ok (($null -ne $t1) -and ($t1.Principal.UserId -match "SYSTEM") -and ($t1.Principal.RunLevel -eq "Highest")) "2) la tarea Ordenes existe y corre como SYSTEM con privilegios maximos"
 Ok (($null -ne $t1) -and (@($t1.Triggers).Count -eq 2)) "2) la tarea Ordenes arranca con Windows y se repite cada 5 min (2 disparadores)"
 Ok (($null -ne $t1) -and ($t1.Settings.MultipleInstances -eq "IgnoreNew")) "2) la tarea Ordenes nunca corre dos copias (IgnoreNew)"
-Ok (($null -ne $t2) -and ($t2.Principal.GroupId -eq "S-1-5-32-545") -and ($t2.Principal.RunLevel -eq "Limited")) "2) la tarea Orden en sesion corre con el grupo Usuarios, sin privilegios"
-Ok ($null -ne $t2 -and @($t2.Triggers).Count -eq 0) "2) la tarea Orden en sesion no tiene horario (solo la inicia el receptor)"
+Ok (($null -ne $t2) -and ([string]$t2.Principal.GroupId -match "(^|\\)Users$|S-1-5-32-545") -and ($t2.Principal.RunLevel -eq "Limited")) "2) la tarea Orden en sesion corre con el grupo Usuarios, sin privilegios"
+Ok (($null -ne $t2) -and (@($t2.Triggers | Where-Object { $_ }).Count -eq 0)) "2) la tarea Orden en sesion no tiene horario (solo la inicia el receptor)"
 # reversa escrita: se quitan y se vuelven a crear
 Unregister-ScheduledTask -TaskName "La Bomba Kit - Ordenes" -TaskPath "\La Bomba\" -Confirm:$false -ErrorAction SilentlyContinue
 Unregister-ScheduledTask -TaskName "La Bomba Kit - Orden en sesion" -TaskPath "\La Bomba\" -Confirm:$false -ErrorAction SilentlyContinue

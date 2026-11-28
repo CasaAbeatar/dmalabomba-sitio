@@ -18,6 +18,19 @@ param(
 )
 $ErrorActionPreference = "Continue"
 $Kit = $PSScriptRoot
+$Ord = Join-Path $Kit "ordenes"
+# ---------------- bitacora local (cada decision, con el motivo) ----------------
+function Ord-Log($t) {
+  try {
+    if (-not (Test-Path -LiteralPath $Ord)) { New-Item -ItemType Directory -Force -Path $Ord | Out-Null }
+    $f = Join-Path $Ord "ordenes.log"
+    if ((Test-Path -LiteralPath $f) -and ((Get-Item -LiteralPath $f).Length -gt 300KB)) { Move-Item -LiteralPath $f -Destination "$f.old" -Force }
+    Add-Content -LiteralPath $f -Value ("{0:yyyy-MM-dd HH:mm:ss}  {1}" -f (Get-Date), $t) -Encoding UTF8
+  } catch { $null = 1 }
+  if ($Prueba) { Write-Host ("[ordenes] " + $t) }
+}
+trap { Ord-Log ("ERROR " + $_.Exception.GetType().Name + ": " + $_.Exception.Message + " (linea " + $_.InvocationInfo.ScriptLineNumber + ")"); continue }
+
 . "$Kit\config.ps1"
 . "$Kit\funciones ordenes.ps1"
 $Ord = Join-Path $Kit "ordenes"; $Dat = $Datos; $Url = $SupabaseUrl; $Clave = Join-Path $Kit "orden clave publica.txt"; $ArchIdent = $ArchivoIdentidad
@@ -31,17 +44,6 @@ if ($Prueba) {
 foreach ($d in @($Ord, $Dat, (Join-Path $Ord "trabajo"))) { try { New-Item -ItemType Directory -Force -Path $d | Out-Null } catch { $null = 1 } }
 if (-not (Get-Variable -Name TopeOrdenesHora -ErrorAction SilentlyContinue)) { $TopeOrdenesHora = 60 }
 if (-not (Get-Variable -Name SegundosSondeoOrdenes -ErrorAction SilentlyContinue)) { $SegundosSondeoOrdenes = 10 }
-
-# ---------------- bitacora local (cada decision, con el motivo) ----------------
-function Ord-Log($t) {
-  try {
-    $f = Join-Path $Ord "ordenes.log"
-    if ((Test-Path -LiteralPath $f) -and ((Get-Item -LiteralPath $f).Length -gt 300KB)) { Move-Item -LiteralPath $f -Destination "$f.old" -Force }
-    Add-Content -LiteralPath $f -Value ("{0:yyyy-MM-dd HH:mm:ss}  {1}" -f (Get-Date), $t) -Encoding UTF8
-  } catch { $null = 1 }
-  if ($Prueba) { Write-Host ("[ordenes] " + $t) }
-}
-trap { Ord-Log ("ERROR " + $_.Exception.GetType().Name + ": " + $_.Exception.Message + " (linea " + $_.InvocationInfo.ScriptLineNumber + ")"); continue }
 
 $c = Crear-Mutex $(if ($Prueba) { "Local\LBOrdenesPrueba" } else { "Global\LBOrdenes" }); $mutex = $c.Mutex; $tengo = $c.Tengo
 if (-not $tengo) { Ord-Log ("otra copia del receptor ya corre: " + $c.Motivo); exit }

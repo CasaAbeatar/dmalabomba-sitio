@@ -6,7 +6,8 @@ $UrlCliente     = "https://facturacion.dmalabomba.com/cliente/"
 $Sitios         = @("https://facturacion.dmalabomba.com", "https://www.dmalabomba.com")
 $Sitio          = $Sitios[0]                       # compatibilidad: el primero de la lista
 $Carpeta        = "C:\PantallaCliente"
-$CarpetaPublicidad = Join-Path ([Environment]::GetFolderPath("Desktop")) "Publicidad"   # carpeta Publicidad en el Escritorio de la PC: adentro van las subcarpetas que se quieran (redes sociales, videos, productos, promociones...). Una subcarpeta llamada Soda se ve solo en Soda; Pollos o Papea, solo en Pollos; las demas, en las dos
+$EscritorioBase = [Environment]::GetFolderPath("Desktop"); if (-not $EscritorioBase) { $EscritorioBase = "C:\Users\Public\Desktop" }   # v4.0: la cuenta SYSTEM (receptor de ordenes) no tiene Escritorio
+$CarpetaPublicidad = Join-Path $EscritorioBase "Publicidad"   # carpeta Publicidad en el Escritorio de la PC: adentro van las subcarpetas que se quieran (redes sociales, videos, productos, promociones...). Una subcarpeta llamada Soda se ve solo en Soda; Pollos o Papea, solo en Pollos; las demas, en las dos
 $CarpetaPublicidadVieja = "C:\PantallaCliente\publicidad"   # ubicacion anterior: si existe, se copia a la carpeta nueva
 $PuertoPublicidad  = 8766                            # puerto del servidor local de publicidad (solo esta computadora). Si se cambia, tambien hay que cambiarlo en la pagina
 $Datos          = "C:\PantallaCliente\datos"   # lo unico que la cuenta de la caja puede escribir (perfil, registros, identidad, cola); el resto de la carpeta es solo lectura para ella

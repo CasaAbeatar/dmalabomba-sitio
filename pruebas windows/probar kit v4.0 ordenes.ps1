@@ -49,9 +49,9 @@ try { $r = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8777/rest/v1/rp
 
 # latido SIMULADO: responde a la senal "latido ya.txt" igual que el latido real (el latido real se prueba en la regresion del kit completo)
 $simulado = "$base\latido simulado.ps1"
-Set-Content -LiteralPath $simulado -Encoding ASCII -Value @(
-  '$f = "' + $ordDir + '\latido ya.txt"; $ack = "' + $datDir + '\latido ya ack.txt"; $ult = ""',
-  'while ($true) { Start-Sleep -Milliseconds 400; try { $n = ([IO.File]::ReadAllText($f)).Trim(); if ($n -and $n -ne $ult) { $ult = $n; Set-Content -LiteralPath $ack -Value $n -Encoding ASCII } } catch { $null = 1 } }')
+$linea1 = ('$f = "' + $ordDir + '\latido ya.txt"; $ack = "' + $datDir + '\latido ya ack.txt"; $ult = ""')
+$linea2 = 'while ($true) { Start-Sleep -Milliseconds 400; try { $n = ([IO.File]::ReadAllText($f)).Trim(); if ($n -and $n -ne $ult) { $ult = $n; Set-Content -LiteralPath $ack -Value $n -Encoding ASCII } } catch { $null = 1 } }'
+Set-Content -LiteralPath $simulado -Encoding ASCII -Value @($linea1, $linea2)
 $lat = Start-Process -FilePath "powershell.exe" -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ('"' + $simulado + '"')) -PassThru -WindowStyle Hidden
 
 function Correr-Receptor([string]$clave, [string]$carpetaOrdenes, [int]$seg = 150) {
