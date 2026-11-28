@@ -154,11 +154,12 @@ Chequea "Sitios (dos origenes, subdominio primero)" ((@($Sitios).Count -eq 2) -a
 Chequea "Sitio es el primero de Sitios" ($Sitio -eq $Sitios[0]) $Sitio
 Chequea "VersionKit" ($VersionKit -eq "4.0 receptor de ordenes 28nov") $VersionKit
 $cfgTexto = Get-Content -LiteralPath (Join-Path $origen "config.ps1") -Raw
+$cfgTexto = (($cfgTexto -split "`r?`n") | Where-Object { $_ -notmatch "Alterna" }) -join "`n"   # v3.9: la direccion ALTERNA (www.dmalabomba.com/facturacion) es a proposito
 Chequea "config.ps1 ya no nombra la direccion vieja dmalabomba.com/facturacion" (-not ($cfgTexto -match 'https://(www\.)?dmalabomba\.com/facturacion')) ""
 $leeme = Get-Content -LiteralPath (Join-Path $origen "LEEME v3.txt") -Raw -Encoding UTF8
 Chequea "LEEME dice v3.9, conserva lo de la v3.8, conserva lo de la v3.7 y lo de la v3.6 (subdominio y que la cajera vuelve a entrar)" (($leeme -match 'KIT v3\.9') -and ($leeme -match 'KIT v3\.8') -and ($leeme -match 'KIT v3\.7') -and ($leeme -match 'KIT v3\.6') -and ($leeme -match 'facturacion\.dmalabomba\.com') -and ($leeme -match 'volver a entrar')) ""
 # ningun script ni .bat del kit debe quedar con la direccion vieja
-$viejos = @(Get-ChildItem $origen -Include *.ps1, *.bat -Recurse | Where-Object { (Get-Content -LiteralPath $_.FullName -Raw) -match 'https?://(www\.)?dmalabomba\.com/facturacion' } | ForEach-Object { $_.Name })
+$viejos = @(Get-ChildItem $origen -Include *.ps1, *.bat -Recurse | Where-Object { ((((Get-Content -LiteralPath $_.FullName) | Where-Object { $_ -notmatch 'Alterna' }) -join "`n") -match 'https?://(www\.)?dmalabomba\.com/facturacion') } | ForEach-Object { $_.Name })
 Chequea "Ningun archivo del kit apunta a dmalabomba.com/facturacion" ($viejos.Count -eq 0) ($viejos -join ", ")
 # b) titulo de la ventana del cliente mientras carga
 Chequea "Es-Titulo-Cliente reconoce la direccion nueva mientras carga" ((Es-Titulo-Cliente "facturacion.dmalabomba.com/cliente/") -and (Es-Titulo-Cliente "Pantalla del cliente - Soda La Bomba") -and (Es-Titulo-Cliente "dmalabomba.com/facturacion/cliente/")) ""
