@@ -238,10 +238,10 @@ Remove-Item "$datDir\eventos pendientes.jsonl" -Force -ErrorAction SilentlyConti
 $cod = Tarea-Real-Actualizador
 foreach ($x in @((Log-Act) -split "`r?`n" | Where-Object { $_ -match "Ordenes" } | Select-Object -Last 4)) { Dice ("      log: " + $x) }
 Ok ($cod -eq 0) ("4) la tarea real termino bien (codigo " + $cod + ")")
-$tO = Tarea $TN; $tS = Tarea $TS
-Ok (($null -ne $tO) -and ($tO.Principal.UserId -match "SYSTEM") -and ($tO.Principal.RunLevel -eq "Highest")) "4) quedo registrada la tarea 'Ordenes' como SYSTEM con privilegios maximos"
-Ok (($null -ne $tO) -and (@($tO.Triggers | Where-Object { $_ }).Count -eq 2) -and ($tO.Settings.MultipleInstances -eq "IgnoreNew")) "4) arranca con Windows, se repite cada 5 min y nunca corre dos copias"
-Ok (($null -ne $tS) -and ([string]$tS.Principal.GroupId -match "Users|S-1-5-32-545") -and ($tS.Principal.RunLevel -eq "Limited") -and (@($tS.Triggers | Where-Object { $_ }).Count -eq 0)) "4) quedo registrada la tarea 'Orden en sesion' (grupo Usuarios, sin privilegios, sin horario)"
+$objO = Tarea $TN; $objS = Tarea $TS
+Ok (($null -ne $objO) -and ($objO.Principal.UserId -match "SYSTEM") -and ($objO.Principal.RunLevel -eq "Highest")) "4) quedo registrada la tarea 'Ordenes' como SYSTEM con privilegios maximos"
+Ok (($null -ne $objO) -and (@($objO.Triggers | Where-Object { $_ }).Count -eq 2) -and ($objO.Settings.MultipleInstances -eq "IgnoreNew")) "4) arranca con Windows, se repite cada 5 min y nunca corre dos copias"
+Ok (($null -ne $objS) -and ([string]$objS.Principal.GroupId -match "Users|S-1-5-32-545") -and ($objS.Principal.RunLevel -eq "Limited") -and (@($objS.Triggers | Where-Object { $_ }).Count -eq 0)) "4) quedo registrada la tarea 'Orden en sesion' (grupo Usuarios, sin privilegios, sin horario)"
 Ok (Test-Path $ordDir) "4) existe la carpeta ordenes"
 Ok (-not (Tiene-Escritura-Usuarios $ordDir)) "4) la carpeta ordenes no es escribible por el grupo Usuarios"
 $t = 0; while (-not (Test-Path "$ordDir\ordenes.log") -and $t -lt 60) { Start-Sleep -Seconds 2; $t += 2 }
