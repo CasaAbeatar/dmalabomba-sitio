@@ -23,10 +23,15 @@ $r = net user cajaprueba $clave /add 2>&1; Dice ("1) net user: " + ($r -join " "
 foreach ($n in @("15 ordenes.ps1", "funciones ordenes.ps1", "15b ordenes sesion.ps1", "orden clave publica.txt", "11 latido.ps1", "config.ps1", "funciones v3.ps1")) { Ok (Test-Path -LiteralPath (Join-Path $C $n)) ("1) el instalador copio " + $n + " a C:\PantallaCliente") }
 Dice ("   ACL de la raiz: " + ((& icacls.exe $C 2>&1) -join " | "))
 
+# red de seguridad: el nombre de la base REAL apunta a esta misma PC (nada escucha en el 443), asi que NADA de esta prueba puede llegar a la base real aunque algo use la direccion del kit
+$hostsRuta = "$env:SystemRoot\System32\drivers\etc\hosts"; $hostsOrig = [IO.File]::ReadAllBytes($hostsRuta)
+Add-Content -LiteralPath $hostsRuta -Value "`r`n127.0.0.1 dwlbcbtwdungyrykgahm.supabase.co" -Encoding ASCII
+Dice "   hosts: la base real queda apuntando a 127.0.0.1 durante la prueba"
+
 function Como-Normal($nombre, $comando, $segundos) {
   $o = "C:\Windows\Temp\salida-$nombre.txt"; Remove-Item $o -Force -ErrorAction SilentlyContinue
   $bat = "C:\Windows\Temp\corre-$nombre.cmd"
-  Set-Content -LiteralPath $bat -Value ('@echo off' + "`r`n" + $comando + ' > "' + $o + '" 2>&1')
+  Set-Content -LiteralPath $bat -Value ('@echo off' + "`r`n(" + $comando + ') > "' + $o + '" 2>&1')
   icacls.exe $bat /grant "cajaprueba:(RX)" 2>&1 | Out-Null
   icacls.exe C:\Windows\Temp /grant "cajaprueba:(OI)(CI)M" 2>&1 | Out-Null
   Set-Service seclogon -StartupType Manual -ErrorAction SilentlyContinue; Start-Service seclogon -ErrorAction SilentlyContinue
@@ -81,6 +86,7 @@ Ok ($vivo2.Count -eq 1) "3) iniciar la tarea otra vez NO crea una segunda copia"
 Stop-ScheduledTask -TaskName "La Bomba Kit - Ordenes" -TaskPath "\La Bomba\" -ErrorAction SilentlyContinue
 foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match "15 ordenes" })) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
 Start-Sleep -Seconds 2
+Unregister-ScheduledTask -TaskName "La Bomba Kit - Ordenes" -TaskPath "\La Bomba\" -Confirm:$false -ErrorAction SilentlyContinue   # que su repeticion de 5 min no corra durante el resto de la prueba
 
 # 4) permisos: la cuenta normal LEE la carpeta de ordenes y NO puede escribir en ella ni tocar la llave publica
 Dice "4) Permisos frente a la cuenta normal (cajaprueba)"
@@ -112,8 +118,14 @@ $s1 = [IO.File]::ReadAllText("$gen\caso-01-scripts.json", [Text.Encoding]::UTF8)
 $id1 = $c1[0].id; $id17 = $c17[0].id
 # el latido REAL (cuenta normal, sin identidad) queda esperando; el receptor SYSTEM le sube la senal y debe recibir su ack
 Remove-Item "$datDir\latido ya ack.txt", "$ordDir\latido ya.txt" -Force -ErrorAction SilentlyContinue
+# la PC "enlazada" para el latido real: identidad de prueba (la base real esta bloqueada por el archivo hosts)
+Copy-Item $ident "$datDir\equipo.json" -Force
+Remove-Item "$datDir\latido.txt" -Force -ErrorAction SilentlyContinue
 $lat = Como-Normal "latido" ('powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $C + '\11 latido.ps1"') 0
-Start-Sleep -Seconds 20
+$t = 0; while (-not (Test-Path "$datDir\latido.txt") -and $t -lt 120) { Start-Sleep -Seconds 2; $t += 2 }
+Start-Sleep -Seconds 4
+Dice ("   el latido real dio su primera vuelta tras ~" + $t + " s")
+Volcar "latido.txt (latido real con identidad de prueba)" "$datDir\latido.txt" 6
 Remove-Item "$base\system-salida.txt" -Force -ErrorAction SilentlyContinue
 $args5 = '/c ""' + $env:SystemRoot + '\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "' + $C + '\15 ordenes.ps1" -Prueba -UnaVez -UrlBase http://127.0.0.1:8778 -CarpetaOrdenes "' + $ordDir + '" -CarpetaDatos "' + $datDir + '" -ArchivoClave "' + $gen + '\clave.txt" -IdentidadPrueba "' + $ident + '" > "' + $base + '\system-salida.txt" 2>&1"'
 $acc = New-ScheduledTaskAction -Execute "cmd.exe" -Argument $args5
@@ -133,7 +145,9 @@ Volcar "arranque.txt (latido real)" "$datDir\arranque.txt" 12
 Ok (Test-Path "$ordDir\estado.json") "5) SYSTEM guardo el estado anti-repeticion en la carpeta protegida"
 $ac = (& icacls.exe "$ordDir\estado.json" 2>&1) -join " | "
 Dice ("   ACL de estado.json: " + $ac)
-Ok (-not ($ac -match "Users:\(.*[FMW]")) "5) el estado.json no es escribible por el grupo Usuarios"
+$derU = ([regex]::Match($ac, 'Users:((?:\([A-Z,]+\))+)').Groups[1].Value -split '[()]' | Where-Object { $_ -and $_ -notin @("I", "OI", "CI", "IO", "NP") })
+Dice ("   derechos de Users sobre estado.json: " + ($derU -join ","))
+Ok (($derU.Count -gt 0) -and -not (@($derU | Where-Object { $_ -match '^(F|M|W|WD|AD|GA|GW|DC|D|WDAC|WO)$' }).Count)) "5) el estado.json no es escribible por el grupo Usuarios"
 Ok (-not (Test-Path "$ordDir\trabajo\$id1.ps1")) "5) el script temporal se borro"
 Volcar "ordenes.log" "$ordDir\ordenes.log" 25
 if ($lat) { Stop-Process -Id $lat.Id -Force -ErrorAction SilentlyContinue }
@@ -153,6 +167,8 @@ if ($r18.Count) { Ok ([string]$r18[0].salida -match "DIAGNOSTICO del receptor") 
 Info ("sesion: " + $(if ($r18.Count) { $r18[0].resultado } else { "" }))
 
 Unregister-ScheduledTask -TaskName "PruebaSystemOrdenes" -Confirm:$false -ErrorAction SilentlyContinue
+Remove-Item "$datDir\equipo.json" -Force -ErrorAction SilentlyContinue
+try { [IO.File]::WriteAllBytes($hostsRuta, $hostsOrig) } catch { $null = 1 }
 Unregister-ScheduledTask -TaskName "La Bomba Kit - Ordenes" -TaskPath "\La Bomba\" -Confirm:$false -ErrorAction SilentlyContinue
 Unregister-ScheduledTask -TaskName "La Bomba Kit - Orden en sesion" -TaskPath "\La Bomba\" -Confirm:$false -ErrorAction SilentlyContinue
 try { Stop-Process -Id $py.Id -Force -ErrorAction SilentlyContinue } catch { $null = 1 }
