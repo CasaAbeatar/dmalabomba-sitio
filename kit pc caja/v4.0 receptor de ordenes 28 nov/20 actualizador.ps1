@@ -23,7 +23,7 @@ $ErrorActionPreference = "Stop"
 $OrigenesPrueba = @($OrigenesPrueba | ForEach-Object { ([string]$_) -split "," } | Where-Object { $_.Trim() } | ForEach-Object { $_.Trim() })   # con -File, "a,b" llega como un solo texto
 
 # ---------------- Ajustes (se cambian actualizando este mismo archivo) ----------------
-$VersionActualizador = 2
+$VersionActualizador = 3   # 3 (v4.0): agrega el paso "asegurar receptor de ordenes" (Asegurar-Ordenes) y su vuelta atras
 # Lista ORDENADA de origenes: el manifiesto y los paquetes se buscan en cada uno, con la MISMA verificacion (firma RSA del manifiesto, vigencia, anillo por estacion,
 # serie, tamano y SHA-256 del paquete). Un origen que no responde, que devuelve una pagina web (dominio estacionado) o que sirve algo manipulado se descarta y se
 # sigue con el siguiente EN LA MISMA CORRIDA (no se pierde la ventana de 03:00 a 05:00). De los manifiestos validos se usa el de emision mas reciente.
@@ -227,6 +227,52 @@ function Comprobar-Salud($version, [DateTime]$desde, [int]$esperaSeg) {
   return "mal"
 }
 
+# ---------------- v4.0: asegurar el receptor de ordenes (tareas programadas y archivos) ----------------
+# Lo que una actualizacion en el aire copia son solo archivos; las tareas programadas no. Este paso llama a "23 asegurar ordenes.ps1" (que usa las mismas funciones que "instalar todo.ps1")
+# para que una PC que recibio el kit v4.0 por el aire quede con el receptor de ordenes sin instalacion manual. Es idempotente (si ya esta todo no cambia nada), no pide nada, no cierra
+# ni mueve ninguna ventana de la caja, corre en un proceso aparte con tope de 120 s y NUNCA hace fallar ni revertir una actualizacion: si algo sale mal solo lo anota y se reintenta
+# en la siguiente corrida. En kits anteriores a la v4.0 (sin "23 asegurar ordenes.ps1") no hace nada.
+function Asegurar-Ordenes($motivo) {
+  if ($SoloComprobar) { return }
+  try {
+    $s = Join-Path $Raiz "23 asegurar ordenes.ps1"
+    if (-not (Test-Path -LiteralPath $s)) { return }
+    $sal = Join-Path $Ota "asegurar ordenes.salida.txt"
+    $ps = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
+    $p = Start-Process -FilePath $ps -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $s + '" -Raiz "' + $Raiz + '"') -WindowStyle Hidden -PassThru -RedirectStandardOutput $sal -RedirectStandardError ($sal + ".err")
+    if (-not $p.WaitForExit(120000)) { try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch { $null = 1 }; Log ("Ordenes (" + $motivo + "): el paso de asegurar tardo mas de 120 s y se detuvo; se reintenta en la proxima corrida"); return }
+    $lineas = @(); if (Test-Path -LiteralPath $sal) { $lineas = @(Get-Content -LiteralPath $sal -Encoding UTF8 -ErrorAction SilentlyContinue | Where-Object { $_ -and $_.Trim() }) }
+    $cambios = @($lineas | Where-Object { $_ -like "CAMBIO: *" } | ForEach-Object { $_.Substring(8) })
+    $problemas = @($lineas | Where-Object { $_ -like "PROBLEMA: *" } | ForEach-Object { $_.Substring(10) })
+    if ($lineas.Count -eq 0 -or -not ($lineas | Where-Object { $_ -like "ESTADO: *" })) {
+      $err = ""; if (Test-Path -LiteralPath ($sal + ".err")) { try { $err = ((Get-Content -LiteralPath ($sal + ".err") -TotalCount 3 -ErrorAction SilentlyContinue) -join " | ") } catch { $null = 1 } }
+      $problemas += ("el paso no termino bien (codigo " + $p.ExitCode + "): " + $err)
+    }
+    foreach ($c in $cambios) { Log ("Ordenes (" + $motivo + ") CAMBIO: " + $c) }
+    foreach ($q in $problemas) { Log ("Ordenes (" + $motivo + ") PROBLEMA: " + $q) }
+    if (($cambios.Count -eq 0) -and ($problemas.Count -eq 0)) { Log ("Ordenes (" + $motivo + "): receptor de ordenes en orden, sin cambios") }
+    if ($cambios.Count -gt 0) { Evento "reparacion" ("OTA kit: receptor de ordenes asegurado (" + $motivo + "): " + ($cambios -join "; ")) }
+    if ($problemas.Count -gt 0) {
+      # el aviso al panel se repite solo si el problema cambia o pasan 24 h (la corrida es cada 30 min)
+      $marca = Join-Path $Ota "asegurar ordenes.aviso.json"; $texto = ($problemas -join "; "); $avisar = $true
+      if (Test-Path -LiteralPath $marca) { try { $o = (Leer-Texto $marca) | ConvertFrom-Json; if (([string]$o.texto -eq $texto) -and (((Ahora-Utc) - [DateTime]::Parse([string]$o.hora, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal -bor [Globalization.DateTimeStyles]::AssumeUniversal)).TotalHours -lt 24)) { $avisar = $false } } catch { $null = 1 } }
+      if ($avisar) { Evento "otro" ("OTA kit: no se pudo dejar listo el receptor de ordenes (" + $motivo + "): " + $texto); Escribir-Atomico $marca ([ordered]@{ texto = $texto; hora = (Iso (Ahora-Utc)) } | ConvertTo-Json -Compress) }
+    } else { Remove-Item -LiteralPath (Join-Path $Ota "asegurar ordenes.aviso.json") -Force -ErrorAction SilentlyContinue }
+  } catch { try { Log ("Ordenes (" + $motivo + "): el paso de asegurar fallo y se ignora: " + $_.Exception.Message) } catch { $null = 1 } }
+}
+function Quitar-Ordenes-Si-Ya-No-Hay-Receptor {
+  # Al volver a una version SIN receptor (por ejemplo la v3.9) se quitan sus dos tareas programadas: no deben apuntar a un archivo que ya no existe.
+  try {
+    if (Test-Path -LiteralPath (Join-Path $Raiz "15 ordenes.ps1")) { return }
+    $q = 0
+    foreach ($n in @("La Bomba Kit - Ordenes", "La Bomba Kit - Orden en sesion")) {
+      if (Get-ScheduledTask -TaskName $n -TaskPath $TareaPath -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $n -TaskPath $TareaPath -Confirm:$false -ErrorAction Stop; $q++ }
+    }
+    foreach ($pr in @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue)) { if ([string]$pr.CommandLine -match '15 ordenes|15b ordenes') { Stop-Process -Id $pr.ProcessId -Force -ErrorAction SilentlyContinue } }
+    if ($q -gt 0) { Log ("Version anterior sin receptor de ordenes: se quitaron " + $q + " tareas programadas del receptor") }
+  } catch { try { Log ("No se pudieron quitar las tareas del receptor de ordenes: " + $_.Exception.Message) } catch { $null = 1 } }
+}
+
 # ---------------- Aplicar y revertir ----------------
 function Archivos-Del-Kit {
   return @(Get-ChildItem -LiteralPath $Raiz -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in ".ps1", ".bat", ".txt" -and $_.Name -notlike "*.ota-nuevo" } | Select-Object -ExpandProperty Name)
@@ -256,6 +302,7 @@ function Revertir($diario, $motivo) {
   foreach ($x in @(Get-ChildItem -LiteralPath $Raiz -File -Filter "*.ota-nuevo" -ErrorAction SilentlyContinue)) { Remove-Item -LiteralPath $x.FullName -Force -ErrorAction SilentlyContinue }
   $diario.estado = "revertida"; $diario | Add-Member -NotePropertyName motivo -NotePropertyValue $motivo -Force
   Escribir-Diario $diario
+  Quitar-Ordenes-Si-Ya-No-Hay-Receptor
   $r = Relanzar
   Log ("Version anterior restaurada. Relanzar: " + $r)
 }
@@ -278,7 +325,7 @@ function Serie-Bloqueada($e, [int]$serie) {
 }
 
 # ---------------- Verificacion del paquete ----------------
-$Requeridos = @("config.ps1", "funciones.ps1", "11 latido.ps1", "0 abrir caja y pantalla.ps1", "20 actualizador.ps1", "21 relanzar.ps1", "ota serie.ps1", "ota llave publica.ps1")
+$Requeridos = @("config.ps1", "funciones.ps1", "11 latido.ps1", "0 abrir caja y pantalla.ps1", "20 actualizador.ps1", "21 relanzar.ps1", "ota serie.ps1", "ota llave publica.ps1", "15 ordenes.ps1", "15b ordenes sesion.ps1", "funciones ordenes.ps1", "23 asegurar ordenes.ps1", "orden clave publica.txt")   # v4.0: un paquete de la serie 40 en adelante no puede quitar el receptor
 function Preparar-Paquete($zip, $lanz, $llaveXml) {
   $dir = Join-Path $Ota "preparado"
   if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
@@ -340,6 +387,7 @@ function Aplicar($dir, $act, $lanz, $e) {
   $desde = Get-Date
   $diario.estado = "aplicada"; $diario.verificar_hasta = (Iso ((Ahora-Utc).AddHours(6)))
   Escribir-Diario $diario
+  Asegurar-Ordenes ("al aplicar " + [string]$lanz.version)
   $r = Relanzar
   Log ("Archivos cambiados (" + $nuevos.Count + "). Relanzar: " + $r)
   $salud = Comprobar-Salud ([string]$lanz.version) $desde $EsperaSaludSeg
@@ -369,6 +417,7 @@ try {
     $s = Comprobar-Salud ([string]$d.a_version) ([DateTime]::Parse($d.inicio, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal).ToLocalTime()) 20
     if ($s -eq "ok") {
       $d.estado = "confirmada"; Escribir-Diario $d
+      Asegurar-Ordenes "confirmacion tardia"
       Guardar-Estado $e "ok" ("Actualizada a " + $d.a_version + " (confirmada despues)")
       Evento "reparacion" ("OTA kit: actualizado de " + $d.de_version + " a " + $d.a_version + " (serie " + $d.a_serie + ")")
     } elseif ($s -eq "mal") {
@@ -379,6 +428,9 @@ try {
     }
     exit 0
   }
+
+  # 2b) v4.0: el receptor de ordenes (tareas programadas y archivos) se asegura en CADA corrida, antes de mirar la ventana: no toca ninguna ventana de la caja ni el latido
+  Asegurar-Ordenes "corrida"
 
   # 3) Ventana horaria y condiciones
   $h = (Hora-CR).Hour

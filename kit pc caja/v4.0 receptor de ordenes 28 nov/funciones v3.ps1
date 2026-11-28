@@ -241,7 +241,7 @@ function Asegurar-Identidad($modo, $declarada) {
 $script:ArchivosKit = @("config.ps1", "funciones.ps1", "funciones v3.ps1", "0 abrir caja y pantalla.ps1", "1 crear accesos y arranque automatico.ps1", "2 energia y pantalla.ps1",
   "3 inicio de sesion automatico.ps1", "4 actualizaciones de Windows.ps1", "5 pantallas y permiso de ventanas.ps1", "6 reparar.ps1", "7 salir.ps1",
   "8 olvidar sesion del navegador.ps1", "9 tacto de la pantalla de caja.ps1", "10 diagnostico.ps1", "11 latido.ps1", "12 fijar pantallas.ps1",
-  "13 identidad del equipo.ps1", "14 control remoto.ps1", "15 aviso pendiente.ps1", "16 bloquear instalaciones.ps1", "17 ficha del equipo.ps1", "18 enviar ficha.ps1", "19 navegacion.ps1", "servidor publicidad.ps1", "funciones contingencia.ps1", "funciones dns.ps1", "22 dns publico.ps1", "funciones ordenes.ps1", "15 ordenes.ps1", "15b ordenes sesion.ps1", "orden clave publica.txt", "20 actualizador.ps1", "21 relanzar.ps1", "ota llave publica.ps1", "ota serie.ps1",
+  "13 identidad del equipo.ps1", "14 control remoto.ps1", "15 aviso pendiente.ps1", "16 bloquear instalaciones.ps1", "17 ficha del equipo.ps1", "18 enviar ficha.ps1", "19 navegacion.ps1", "servidor publicidad.ps1", "funciones contingencia.ps1", "funciones dns.ps1", "22 dns publico.ps1", "funciones ordenes.ps1", "23 asegurar ordenes.ps1", "15 ordenes.ps1", "15b ordenes sesion.ps1", "orden clave publica.txt", "20 actualizador.ps1", "21 relanzar.ps1", "ota llave publica.ps1", "ota serie.ps1",
   "instalar todo.ps1", "INSTALAR TODO.bat", "ENLAZAR EQUIPO.bat", "REPARAR.bat")
 function Verificar-Paquete {
   # Devuelve la lista de archivos que FALTAN en la carpeta desde la que se instala (por ejemplo si solo se copiaron algunos).
@@ -379,29 +379,6 @@ function Registrar-Tareas-OTA {
   $t1 = Get-ScheduledTask -TaskName "La Bomba Kit - Actualizador" -TaskPath $ruta -ErrorAction Stop
   $t2 = Get-ScheduledTask -TaskName "La Bomba Kit - Relanzar" -TaskPath $ruta -ErrorAction Stop
   return ("Tareas creadas: " + $t1.TaskName + " (" + $t1.Principal.UserId + "), " + $t2.TaskName + " (grupo " + $t2.Principal.GroupId + ")")
-}
-function Registrar-Tareas-Ordenes {
-  # v4.0: receptor de ordenes firmadas. Dos tareas programadas:
-  #  - "Ordenes": corre como SYSTEM al encender Windows y se vuelve a intentar cada 5 min por si el bucle muriera (MultipleInstances IgnoreNew: nunca dos copias). Ejecuta "15 ordenes.ps1".
-  #  - "Orden en sesion": sin horario; la inicia el receptor para lo que necesita pantalla (captura, diagnostico, reparar, reiniciar caja). Corre con la cuenta de la caja (grupo Usuarios, sin privilegios).
-  # REVERSA: Unregister-ScheduledTask -TaskName "La Bomba Kit - Ordenes" -TaskPath "\La Bomba\" -Confirm:$false  (y lo mismo con "La Bomba Kit - Orden en sesion").
-  if (-not (Get-Command Register-ScheduledTask -ErrorAction SilentlyContinue)) { throw "Windows no ofrece tareas programadas en esta PC" }
-  $ps = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
-  $ruta = "\La Bomba\"
-  $acc = New-ScheduledTaskAction -Execute $ps -Argument ("-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"" + $Carpeta + "\15 ordenes.ps1`"")
-  $t1 = New-ScheduledTaskTrigger -AtStartup
-  $t2 = New-ScheduledTaskTrigger -Once -At "00:01" -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Days 3650)
-  $pri = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
-  $conf = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
-  Register-ScheduledTask -TaskName "La Bomba Kit - Ordenes" -TaskPath $ruta -Action $acc -Trigger @($t1, $t2) -Principal $pri -Settings $conf -Description "Receptor de ordenes firmadas del panel (solo ejecuta ordenes con firma valida)" -Force | Out-Null
-  $c2 = Comando-Oculto ("-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"" + $Carpeta + "\15b ordenes sesion.ps1`"")
-  $acc2 = New-ScheduledTaskAction -Execute $c2.Exe -Argument $c2.Args
-  $pri2 = New-ScheduledTaskPrincipal -GroupId "S-1-5-32-545" -RunLevel Limited
-  $conf2 = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
-  Register-ScheduledTask -TaskName "La Bomba Kit - Orden en sesion" -TaskPath $ruta -Action $acc2 -Principal $pri2 -Settings $conf2 -Description "Lo inicia el receptor de ordenes para acciones que necesitan la pantalla (captura, diagnostico, reparar)" -Force | Out-Null
-  $a = Get-ScheduledTask -TaskName "La Bomba Kit - Ordenes" -TaskPath $ruta -ErrorAction Stop
-  $b = Get-ScheduledTask -TaskName "La Bomba Kit - Orden en sesion" -TaskPath $ruta -ErrorAction Stop
-  return ("Tareas creadas: " + $a.TaskName + " (" + $a.Principal.UserId + "), " + $b.TaskName + " (grupo " + $b.Principal.GroupId + ")")
 }
 function Detener-Kit {
   # Detiene vigilancia, latido, servidor de publicidad y avisos de cualquier version (quedan en memoria con el codigo viejo).

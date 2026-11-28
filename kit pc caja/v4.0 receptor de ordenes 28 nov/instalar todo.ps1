@@ -6,6 +6,7 @@ param([switch]$Silencioso, [string]$Estacion = "")
 . "$PSScriptRoot\config.ps1"
 . "$PSScriptRoot\funciones.ps1"
 . "$PSScriptRoot\funciones v3.ps1"
+. "$PSScriptRoot\funciones ordenes.ps1"
 Pedir-Admin $MyInvocation.MyCommand.Path
 
 # 0) El paquete debe estar completo (si solo se copiaron algunos archivos, no se instala a medias)
@@ -138,9 +139,11 @@ Paso "20 Actualizaciones en el aire (tareas programadas y carpeta segura)" {
 
 # 6c) v4.0: receptor de ordenes firmadas (dos tareas programadas y su carpeta "ordenes", que la cuenta de la caja solo lee)
 Paso "15 Receptor de ordenes firmadas (tareas programadas)" {
-  New-Item -ItemType Directory -Force -Path "$Carpeta\ordenes" | Out-Null
-  Write-Output (Registrar-Tareas-Ordenes)
-  Start-ScheduledTask -TaskName "La Bomba Kit - Ordenes" -TaskPath "\La Bomba\" -ErrorAction Stop
+  # Mismas funciones que usa "23 asegurar ordenes.ps1" (el actualizador OTA): carpeta ordenes con permisos, llave publica, las dos tareas y el receptor corriendo
+  $as = Ord-Asegurar $Carpeta
+  foreach ($c in @($as.cambios)) { Write-Output ("  " + $c) }
+  if (@($as.problemas).Count -gt 0) { throw ("No se pudo dejar listo el receptor de ordenes: " + (@($as.problemas) -join "; ")) }
+  Start-ScheduledTask -TaskName "La Bomba Kit - Ordenes" -TaskPath "\La Bomba\" -ErrorAction SilentlyContinue
   $t = 0; while (-not (Test-Path "$Carpeta\ordenes\ordenes.log") -and $t -lt 30) { Start-Sleep -Seconds 1; $t++ }
   if (-not (Test-Path "$Carpeta\ordenes\ordenes.log")) { throw "El receptor de ordenes no arranco (no escribio su bitacora). Ver el Programador de tareas: La Bomba Kit - Ordenes" }
   Write-Output ("Bitacora del receptor: " + ((@(Get-Content "$Carpeta\ordenes\ordenes.log" -Tail 2)) -join " | "))

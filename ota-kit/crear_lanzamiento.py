@@ -27,7 +27,10 @@ def main():
     cfg = open(os.path.join(kit, "config.ps1"), encoding="utf-8-sig").read()
     version = re.search(r'\$VersionKit\s*=\s*"([^"]+)"', cfg).group(1)
     serie = int(re.search(r'\$OtaSerie\s*=\s*(\d+)', open(os.path.join(kit, "ota serie.ps1"), encoding="utf-8-sig").read()).group(1))
-    nombres = sorted(n for n in os.listdir(kit) if os.path.isfile(os.path.join(kit, n)) and os.path.splitext(n)[1].lower() in (".ps1", ".bat"))
+    # v4.0: ademas de .ps1 y .bat viaja "orden clave publica.txt" (la llave PUBLICA de las ordenes firmadas; los actualizadores 3.7 en adelante aceptan .txt). Solo ese archivo por nombre:
+    # los kits anteriores no lo tienen, asi que sus paquetes (series 37 a 39) salen byte por byte igual que antes.
+    TXT_PERMITIDOS = ("orden clave publica.txt",)
+    nombres = sorted(n for n in os.listdir(kit) if os.path.isfile(os.path.join(kit, n)) and (os.path.splitext(n)[1].lower() in (".ps1", ".bat") or n in TXT_PERMITIDOS))
     os.makedirs(os.path.join(a.salida, "paquetes"), exist_ok=True)
     zpath = os.path.join(a.salida, "paquetes", "kit-%d.zip" % serie)
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:

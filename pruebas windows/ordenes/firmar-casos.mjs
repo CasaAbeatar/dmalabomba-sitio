@@ -30,8 +30,20 @@ async function firmar(clave, o) {
 }
 // --- fin de la copia ---
 
-const A = await generarClave();   // la llave que conoce la PC
-const B = await generarClave();   // una llave que la PC NO conoce
+// Con la variable de entorno CLAVES_JWK (ruta de un archivo) las dos llaves se guardan la primera vez y se REUSAN despues: la prueba del camino OTA mete la llave publica en el paquete
+// al empezar y necesita ordenes frescas (vigencia maxima 900 s) varios minutos despues, firmadas por esa misma llave.
+async function claveDe(x) { return { kid: x.kid, blob: x.blob, priv: await crypto.subtle.importKey('jwk', x.jwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign']) }; }
+async function cargarOGenerar() {
+  const arch = process.env.CLAVES_JWK;
+  if (arch && fs.existsSync(arch)) { const j = JSON.parse(fs.readFileSync(arch, 'utf8')); return [await claveDe(j.A), await claveDe(j.B)]; }
+  const a = await generarClave(), b = await generarClave();
+  if (arch) {
+    const ex = async (k) => ({ kid: k.kid, blob: k.blob, jwk: await crypto.subtle.exportKey('jwk', k.priv) });
+    fs.writeFileSync(arch, JSON.stringify({ A: await ex(a), B: await ex(b) }));
+  }
+  return [a, b];
+}
+const [A, B] = await cargarOGenerar();   // A = la llave que conoce la PC; B = una llave que la PC NO conoce
 fs.writeFileSync(path.join(salida, 'clave.txt'), `# llave de PRUEBA generada en el CI\n${A.kid}:${A.blob}\n`);
 fs.writeFileSync(path.join(salida, 'clave otra.txt'), `${B.kid}:${B.blob}\n`);
 
@@ -48,7 +60,7 @@ const scripts = {
 
 let n = 0;
 const casos = [];
-async function orden({ accion = 'ejecutar', parametros = {}, contador, clave = A, kidDecl = null, estacion = ESTACION, creada = ahora, vence = ahora + 300, id = randomUUID(), nonce = hex(randomBytes(12)) }) {
+async function orden({ accion = 'ejecutar', parametros = {}, contador, clave = A, kidDecl = null, estacion = ESTACION, creada = ahora, vence = ahora + Number(process.env.VIGENCIA_S || 300), id = randomUUID(), nonce = hex(randomBytes(12)) }) {
   const o = { id, estacion, accion, parametros, contador, nonce, kid: kidDecl ?? clave.kid, creada, vence };
   o.firma = await firmar(clave, o);
   return o;

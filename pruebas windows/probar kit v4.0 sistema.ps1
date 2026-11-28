@@ -48,7 +48,7 @@ function Como-Normal($nombre, $comando, $segundos) {
 
 # 2) las dos tareas programadas con la funcion REAL del instalador
 Dice "2) Tareas programadas del receptor"
-. "$C\config.ps1"; . "$C\funciones.ps1"; . "$C\funciones v3.ps1"
+. "$C\config.ps1"; . "$C\funciones.ps1"; . "$C\funciones v3.ps1"; . "$C\funciones ordenes.ps1"
 $msg = ""; try { $msg = Registrar-Tareas-Ordenes } catch { $msg = "ERROR: " + $_.Exception.Message }
 Dice ("   " + $msg)
 Dice ("   Orden en sesion: grupo=" + (Get-ScheduledTask -TaskName "La Bomba Kit - Orden en sesion" -TaskPath "\La Bomba\").Principal.GroupId + " nivel=" + (Get-ScheduledTask -TaskName "La Bomba Kit - Orden en sesion" -TaskPath "\La Bomba\").Principal.RunLevel)

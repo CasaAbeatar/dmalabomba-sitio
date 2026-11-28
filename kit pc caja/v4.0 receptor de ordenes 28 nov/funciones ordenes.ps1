@@ -180,3 +180,107 @@ function Ord-Recortar($texto, $max = 16000) {
   $cab = [int]($max * 0.35); $cola = $max - $cab - 60
   return ($t.Substring(0, $cab) + "`r`n[... recortadas " + ($t.Length - $cab - $cola) + " letras ...]`r`n" + $t.Substring($t.Length - $cola))
 }
+
+# ---------------- v4.0: tareas programadas y archivos del receptor (las usan instalar todo.ps1, 23 asegurar ordenes.ps1 y, por el, el actualizador OTA) ----------------
+function Ord-Comando-Oculto($argsPs) {
+  $ps = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
+  $ch = Join-Path $env:SystemRoot "System32\conhost.exe"
+  if (Test-Path -LiteralPath $ch) { return [pscustomobject]@{ Exe = $ch; Args = ("--headless `"" + $ps + "`" " + $argsPs) } }
+  return [pscustomobject]@{ Exe = $ps; Args = $argsPs }
+}
+function Registrar-Tareas-Ordenes($Raiz = "C:\PantallaCliente") {
+  # Receptor de ordenes firmadas. Dos tareas programadas (idempotente: -Force las deja iguales aunque ya existan):
+  #  - "Ordenes": corre como SYSTEM al encender Windows y se vuelve a intentar cada 5 min por si el bucle muriera (MultipleInstances IgnoreNew: nunca dos copias). Ejecuta "15 ordenes.ps1".
+  #  - "Orden en sesion": sin horario; la inicia el receptor para lo que necesita pantalla (captura, diagnostico, reparar, reiniciar caja). Corre con la cuenta de la caja (grupo Usuarios, sin privilegios).
+  # REVERSA: Unregister-ScheduledTask -TaskName "La Bomba Kit - Ordenes" -TaskPath "\La Bomba\" -Confirm:$false  (y lo mismo con "La Bomba Kit - Orden en sesion").
+  if (-not (Get-Command Register-ScheduledTask -ErrorAction SilentlyContinue)) { throw "Windows no ofrece tareas programadas en esta PC" }
+  $ps = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
+  $ruta = "\La Bomba\"
+  $acc = New-ScheduledTaskAction -Execute $ps -Argument ("-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"" + $Raiz + "\15 ordenes.ps1`"")
+  $t1 = New-ScheduledTaskTrigger -AtStartup
+  $t2 = New-ScheduledTaskTrigger -Once -At "00:01" -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Days 3650)
+  $pri = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
+  $conf = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
+  Register-ScheduledTask -TaskName "La Bomba Kit - Ordenes" -TaskPath $ruta -Action $acc -Trigger @($t1, $t2) -Principal $pri -Settings $conf -Description "Receptor de ordenes firmadas del panel (solo ejecuta ordenes con firma valida)" -Force | Out-Null
+  $c2 = Ord-Comando-Oculto ("-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"" + $Raiz + "\15b ordenes sesion.ps1`"")
+  $acc2 = New-ScheduledTaskAction -Execute $c2.Exe -Argument $c2.Args
+  $pri2 = New-ScheduledTaskPrincipal -GroupId "S-1-5-32-545" -RunLevel Limited
+  $conf2 = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+  Register-ScheduledTask -TaskName "La Bomba Kit - Orden en sesion" -TaskPath $ruta -Action $acc2 -Principal $pri2 -Settings $conf2 -Description "Lo inicia el receptor de ordenes para acciones que necesitan la pantalla (captura, diagnostico, reparar)" -Force | Out-Null
+  $a = Get-ScheduledTask -TaskName "La Bomba Kit - Ordenes" -TaskPath $ruta -ErrorAction Stop
+  $b = Get-ScheduledTask -TaskName "La Bomba Kit - Orden en sesion" -TaskPath $ruta -ErrorAction Stop
+  return ("Tareas creadas: " + $a.TaskName + " (" + $a.Principal.UserId + "), " + $b.TaskName + " (grupo " + $b.Principal.GroupId + ")")
+}
+function Ord-Usuarios-Escriben($ruta) {
+  # $true si el grupo Usuarios (o Todos / Usuarios autenticados) puede escribir, borrar o cambiar permisos en esa ruta.
+  $mascara = 0x2 -bor 0x4 -bor 0x40 -bor 0x10000 -bor 0x40000 -bor 0x80000
+  foreach ($r in (Get-Acl -LiteralPath $ruta).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
+    if ($r.AccessControlType -ne "Allow") { continue }
+    if ($r.IdentityReference.Value -notin @("S-1-5-32-545", "S-1-1-0", "S-1-5-11")) { continue }
+    if (([int]$r.FileSystemRights -band $mascara) -ne 0) { return $true }
+  }
+  return $false
+}
+function Ord-Asegurar($Raiz = "C:\PantallaCliente") {
+  # Deja listo, SIN pedir nada, sin cerrar la caja y sin tocar el latido ni el facturador, todo lo que el receptor necesita (idempotente: si ya esta todo, no cambia nada):
+  #   1) la carpeta "ordenes" con permisos de solo lectura para la cuenta de la caja; 2) "orden clave publica.txt" en la ruta de instalacion;
+  #   3) las dos tareas programadas ("Ordenes" como SYSTEM y "Orden en sesion"); 4) el receptor corriendo.
+  # Lo llama el actualizador OTA (como SYSTEM) para que una PC que recibio la v4.0 por el aire quede con el receptor sin instalacion manual. Devuelve cambios y problemas (texto).
+  $cambios = New-Object System.Collections.Generic.List[string]
+  $problemas = New-Object System.Collections.Generic.List[string]
+  $ordDir = Join-Path $Raiz "ordenes"
+  $recep = Join-Path $Raiz "15 ordenes.ps1"
+  if (-not (Test-Path -LiteralPath $recep) -or -not (Test-Path -LiteralPath (Join-Path $Raiz "15b ordenes sesion.ps1"))) {
+    $problemas.Add("faltan 15 ordenes.ps1 o 15b ordenes sesion.ps1 en " + $Raiz + ": no hay receptor que asegurar")
+    return [pscustomobject]@{ cambios = @($cambios); problemas = @($problemas) }
+  }
+  # 1) carpeta ordenes y permisos
+  try {
+    if (-not (Test-Path -LiteralPath $ordDir)) { New-Item -ItemType Directory -Force -Path $ordDir | Out-Null; $cambios.Add("carpeta ordenes creada") }
+    if (Ord-Usuarios-Escriben $ordDir) {
+      & icacls.exe $ordDir /reset /T /C 2>&1 | Out-Null
+      if (Ord-Usuarios-Escriben $ordDir) { & icacls.exe $ordDir /inheritance:r /grant "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-32-545:(OI)(CI)RX" /C 2>&1 | Out-Null }
+      if (Ord-Usuarios-Escriben $ordDir) { $problemas.Add("la carpeta ordenes sigue siendo escribible por Usuarios") } else { $cambios.Add("permisos de la carpeta ordenes corregidos (Usuarios solo lee)") }
+    }
+  } catch { $problemas.Add("carpeta ordenes: " + $_.Exception.Message) }
+  # 2) llave publica en la ruta de instalacion (el OTA ya la copia con el paquete; si faltara se recupera del ultimo paquete o de un respaldo; sin ninguna, se deja el archivo sin llave = receptor inerte)
+  try {
+    $k = Join-Path $Raiz "orden clave publica.txt"
+    if (-not (Test-Path -LiteralPath $k)) {
+      $fuente = ""
+      $c1 = Join-Path $Raiz "ota\preparado\orden clave publica.txt"
+      if (Test-Path -LiteralPath $c1) { $fuente = $c1 }
+      else { $c2 = @(Get-ChildItem -LiteralPath (Join-Path $Raiz "ota\respaldo") -Directory -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | ForEach-Object { Join-Path $_.FullName "orden clave publica.txt" } | Where-Object { Test-Path -LiteralPath $_ }); if ($c2.Count) { $fuente = $c2[0] } }
+      $tmp = $k + ".ota-nuevo"
+      if ($fuente) { Copy-Item -LiteralPath $fuente -Destination $tmp -Force }
+      else { [IO.File]::WriteAllText($tmp, "# Llaves PUBLICAS que verifican las ordenes firmadas del panel (kid:base64, una por linea). Sin ninguna linea valida esta PC rechaza TODAS las ordenes.`r`n", (New-Object Text.UTF8Encoding($true))) }
+      Move-Item -LiteralPath $tmp -Destination $k -Force
+      & icacls.exe $k /reset /C 2>&1 | Out-Null
+      $cambios.Add($(if ($fuente) { "orden clave publica.txt recuperada del paquete anterior" } else { "orden clave publica.txt creada sin llave (receptor inerte hasta tener llave)" }))
+    } elseif (Ord-Usuarios-Escriben $k) { & icacls.exe $k /reset /C 2>&1 | Out-Null; $cambios.Add("permisos de orden clave publica.txt corregidos") }
+  } catch { $problemas.Add("llave publica: " + $_.Exception.Message) }
+  # 3) tareas programadas
+  try {
+    $ruta = "\La Bomba\"
+    $tO = Get-ScheduledTask -TaskName "La Bomba Kit - Ordenes" -TaskPath $ruta -ErrorAction SilentlyContinue
+    $tS = Get-ScheduledTask -TaskName "La Bomba Kit - Orden en sesion" -TaskPath $ruta -ErrorAction SilentlyContinue
+    $okO = $false
+    if ($tO) { $okO = (([string]$tO.Principal.UserId -match "SYSTEM|S-1-5-18") -and ((@($tO.Actions | ForEach-Object { [string]$_.Arguments }) -join " ") -like ("*" + $recep + "*"))) }
+    $okS = $false
+    if ($tS) { $okS = (([string]$tS.Principal.GroupId -match "Users|S-1-5-32-545") -and ((@($tS.Actions | ForEach-Object { [string]$_.Arguments }) -join " ") -like ("*15b ordenes sesion.ps1*"))) }
+    if (-not $okO -or -not $okS) {
+      $falto = @(); if (-not $okO) { $falto += "Ordenes" }; if (-not $okS) { $falto += "Orden en sesion" }
+      [void](Registrar-Tareas-Ordenes $Raiz)
+      $cambios.Add("tareas programadas registradas (faltaban o estaban mal: " + ($falto -join ", ") + ")")
+    }
+  } catch { $problemas.Add("tareas programadas: " + $_.Exception.Message) }
+  # 4) receptor corriendo (la tarea IgnoreNew nunca crea una segunda copia)
+  try {
+    $vivo = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { ([string]$_.CommandLine -like "*15 ordenes.ps1*") -and ([string]$_.CommandLine -notlike "*-Prueba*") })
+    if ($vivo.Count -eq 0 -and (Get-ScheduledTask -TaskName "La Bomba Kit - Ordenes" -TaskPath "\La Bomba\" -ErrorAction SilentlyContinue)) {
+      Start-ScheduledTask -TaskName "La Bomba Kit - Ordenes" -TaskPath "\La Bomba\" -ErrorAction Stop
+      $cambios.Add("receptor iniciado")
+    }
+  } catch { $problemas.Add("iniciar el receptor: " + $_.Exception.Message) }
+  return [pscustomobject]@{ cambios = @($cambios); problemas = @($problemas) }
+}

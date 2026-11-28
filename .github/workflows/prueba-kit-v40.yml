@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [kit-ota-v40]
-    paths: ['kit pc caja/v4.0*/**', 'pruebas windows/**', '.github/workflows/prueba-kit-v40.yml']
+    paths: ['kit pc caja/v4.0*/**', 'pruebas windows/**', 'ota-kit/**', '.github/workflows/prueba-kit-v40.yml']
 jobs:
   borde:
     runs-on: ubuntu-latest
@@ -65,4 +65,25 @@ jobs:
         if: always()
         with:
           name: resultados-regresion-v40
+          path: pruebas windows/resultados
+  ota:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        base: ['3.9', '3.8']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Camino REAL de OTA - PC con la v${{ matrix.base }} instalada recibe el paquete v4.0 por el actualizador (SYSTEM), la tarea real asegura el receptor, responde a una orden firmada y todo vuelve atras si falla
+        shell: powershell
+        working-directory: pruebas windows
+        run: ./"probar kit v4.0 ota.ps1" -Base ${{ matrix.base }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resultados-ota-v40-desde-${{ matrix.base }}
           path: pruebas windows/resultados
