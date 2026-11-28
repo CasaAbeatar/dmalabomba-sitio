@@ -175,7 +175,9 @@ $lineaClave = (@(Get-Content "$gen\clave.txt" -Encoding UTF8 | Where-Object { $_
 Dice ("1) PC con el kit v" + $Base + " instalada (instalador real y tareas programadas reales del actualizador)")
 Matar-Kit
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $kitBase "1 crear accesos y arranque automatico.ps1") -Silencioso 2>&1 | ForEach-Object { Dice ("   paso1: " + $_) }
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ('. "' + $C + '\config.ps1"; . "' + $C + '\funciones.ps1"; . "' + $C + '\funciones v3.ps1"; Registrar-Tareas-OTA') 2>&1 | ForEach-Object { Dice ("   tareas OTA: " + $_) }
+# lo mismo que hace el paso 20 de "instalar todo.ps1" de la base: registrar las tareas OTA con la funcion de la base
+Set-Content -LiteralPath "$T\registrar-ota.ps1" -Value ('. "' + $C + '\config.ps1"' + "`r`n" + '. "' + $C + '\funciones.ps1"' + "`r`n" + '. "' + $C + '\funciones v3.ps1"' + "`r`n" + 'Write-Output (Registrar-Tareas-OTA)') -Encoding ASCII
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$T\registrar-ota.ps1" 2>&1 | ForEach-Object { Dice ("   tareas OTA: " + $_) }
 [IO.File]::WriteAllText("$datDir\equipo.json", (ConvertTo-Json -InputObject ([ordered]@{ estacion = "caja-soda"; token = "tok-prueba"; pc = $env:COMPUTERNAME })), (New-Object Text.UTF8Encoding($false)))
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$C\20 actualizador.ps1" -SoloComprobar -Ahora 2>&1 | Out-Null
 $verBase = Version-De
