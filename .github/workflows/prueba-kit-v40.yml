@@ -1,0 +1,55 @@
+name: Prueba del kit v4.0 (receptor de ordenes firmadas) en Windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [kit-ota-v40]
+    paths: ['kit pc caja/v4.0*/**', 'pruebas windows/**', '.github/workflows/prueba-kit-v40.yml']
+jobs:
+  ordenes:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Receptor de ordenes - los casos firmados (firma valida ejecuta; firma invalida, vencida, estacion equivocada, contador repetido, sha256 distinto y accion fuera de lista se rechazan y quedan en la bitacora) con Windows PowerShell 5.1
+        shell: powershell
+        working-directory: pruebas windows
+        run: ./"probar kit v4.0 ordenes.ps1"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resultados-ordenes-v40
+          path: pruebas windows/resultados
+  sistema:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Receptor de ordenes como SYSTEM - tareas programadas reales, permisos frente a una cuenta normal, latido real y ordenes firmadas
+        shell: powershell
+        working-directory: pruebas windows
+        run: ./"probar kit v4.0 sistema.ps1"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resultados-sistema-v40
+          path: pruebas windows/resultados
+  regresion:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Regresion - la prueba completa del kit v3.9 aplicada a la v4.0 (cuenta normal y supervisor con el facturador cortado, Windows PowerShell 5.1)
+        shell: powershell
+        working-directory: pruebas windows
+        run: ./"probar kit v4.0 regresion.ps1"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resultados-regresion-v40
+          path: pruebas windows/resultados

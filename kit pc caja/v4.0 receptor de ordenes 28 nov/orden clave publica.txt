@@ -1,0 +1,5 @@
+﻿# Llaves PUBLICAS que verifican las ordenes firmadas del panel (una por linea, formato  kid:base64). No son secretas. Solo lectura para la cuenta de la caja.
+# PENDIENTE (lo aprueba Emil): la llave real aun NO se ha generado. Se genera con la operacion generar_clave de la funcion equipos-orden (sesion de administrador del facturador, desde el panel):
+# la privada queda solo en la boveda de la base y se pega aqui la linea "archivo_kit" que devuelve (algo como  1a2b3c4d:RUNTMSAA...  de 96 letras despues de los dos puntos).
+# Sin ninguna linea valida, esta PC rechaza TODAS las ordenes (inerte).
+# Rotacion: se agrega la linea de la llave nueva SIN quitar la vieja; cuando todas las PC la tengan, se quita la vieja.

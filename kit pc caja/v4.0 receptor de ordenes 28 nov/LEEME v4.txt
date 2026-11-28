@@ -1,0 +1,50 @@
+﻿KIT v4.0 (28 nov 2026, RECEPTOR DE ORDENES FIRMADAS sobre la v3.9; probado en Windows real por GitHub Actions; NO PUBLICADO por el OTA hasta que Emil lo decida; INERTE hasta que exista la llave de firma real)
+
+Este archivo explica SOLO lo nuevo de la v4.0. Todo lo anterior (v3.9 y antes) sigue igual y esta en "LEEME v3.txt".
+
+1) QUE HACE LA v4.0
+La PC de caja pregunta cada ~10 segundos a la base (una consulta barata, sin escribir nada si no hay ordenes) si el panel le dejo una orden. Una orden se ejecuta SOLO si pasa todas estas comprobaciones, en este orden:
+   - la firma ECDSA P-256 / SHA-256 es valida con una llave publica que esta en esta PC (archivo "orden clave publica.txt"; lineas "kid:llave", varias lineas permiten rotar la llave);
+   - la orden es para ESTA estacion; no esta vencida (se mide con la hora de la base, no con el reloj de la PC);
+   - su contador es MAYOR que el ultimo aceptado (se guarda en disco), y su id y su nonce no se habian visto;
+   - la accion esta en la lista cerrada y sus parametros tienen la forma exacta; no se pasa del tope de 60 ordenes por hora.
+Cada decision (aceptada o rechazada, con el motivo) queda en la bitacora local C:\PantallaCliente\ordenes\ordenes.log. El resultado vuelve a la base por el canal autenticado de la estacion (si no hay red, queda en cola en disco y se reenvia).
+Lista cerrada de acciones: diagnostico, reparar, reiniciar_caja, actualizar_kit, revocar_equipo, reiniciar_windows, ejecutar, latido_ya, captura. Cualquier otra se rechaza aunque venga bien firmada.
+   - ejecutar: corre un script PowerShell. El script NO viaja en la orden: la orden firmada lleva solo su sha256 (y opcionalmente tmax, de 5 a 900 s; por defecto 120). La PC baja el texto por su canal autenticado y lo ejecuta SOLO si su SHA-256 coincide con el firmado. La salida (y stderr) se devuelve truncada a 16000 caracteres. Si pasa del tiempo maximo se termina el proceso; si la orden desaparece antes de vencer (el administrador la cancela) el script en marcha tambien se termina.
+   - latido_ya: pide un latido inmediato (la senal llega al latido por la carpeta ordenes y el latido la confirma).
+   - captura: captura de pantalla de la sesion con pantalla (si no hay sesion, lo dice).
+   - diagnostico, reparar, reiniciar_caja: las acciones de siempre; las que necesitan pantalla las hace un ayudante en la sesion del usuario (tarea "La Bomba Kit - Orden en sesion", sin privilegios).
+   - reiniciar_windows y actualizar_kit respetan el horario de atencion (no reinician la caja con clientes). actualizar_kit solo acepta una version y un sha256 que ademas aparezcan en un manifiesto firmado del actualizador.
+   - revocar_equipo: avisa a la base ANTES de borrar la identidad local y deja datos\revocado.txt.
+
+2) ARCHIVOS NUEVOS Y CAMBIADOS
+   Nuevos: 15 ordenes.ps1 (el receptor, corre como SYSTEM), 15b ordenes sesion.ps1 (ayudante en la sesion), funciones ordenes.ps1 (verificacion de firma, estado, reglas), orden clave publica.txt (llave publica; mientras no tenga ninguna linea valida kid:llave, TODAS las ordenes se rechazan), LEEME v4.txt.
+   Cambiados: config.ps1 (version y 2 ajustes), ota serie.ps1 (serie 40), 11 latido.ps1 (atiende latido_ya), funciones v3.ps1 (Registrar-Tareas-Ordenes y lista de archivos), instalar todo.ps1 (paso 15), 1 crear accesos y arranque automatico.ps1 (copia la llave publica .txt), 10 diagnostico.ps1.
+   Tareas programadas nuevas: "\La Bomba\La Bomba Kit - Ordenes" (SYSTEM, al encender Windows y cada 5 min por si muriera; nunca dos copias) y "\La Bomba\La Bomba Kit - Orden en sesion" (grupo Usuarios, sin privilegios; solo la inicia el receptor).
+   Carpeta nueva C:\PantallaCliente\ordenes: la cuenta de la caja solo LEE; solo SYSTEM y administradores escriben (estado anti-repeticion, bitacora, cola de resultados, trabajos).
+
+3) INSTALACION (una sola vez por PC, a mano; despues se actualiza solo por el OTA)
+   a) Copiar la carpeta "v4.0 receptor de ordenes 28 nov" a la PC y ejecutar INSTALAR TODO.bat como administrador (igual que la v3.9). El paso "15 Receptor de ordenes firmadas" crea las dos tareas, arranca el receptor y comprueba que escribio su bitacora.
+   b) Resultado esperado mientras no haya llave real: el instalador avisa "Aun no hay llave publica" y ordenes.log dice "llaves conocidas:" vacio: el receptor sondea (si la PC esta enlazada) pero RECHAZA toda orden. Es lo esperado.
+   c) Para activar de verdad (lo hace Emil): generar la llave real (op generar_clave de la funcion equipos-orden, desde el panel con sesion de administrador; la privada queda solo en el Vault de la base), poner la llave publica en "orden clave publica.txt" (una linea kid:blob_base64) y publicar el kit con esa llave. No se activa nada mas: el interruptor canal_ordenes de la base ya esta en true.
+   d) A partir de ahi las PCs que ya tienen la v4.0 reciben cambios del kit por el OTA (actualizar_kit u OTA normal); no hace falta volver a instalar a mano. Una PC con la v3.9 NO tiene receptor: necesita la instalacion manual una vez.
+
+4) COMO PROBARLO
+   - En la PC: abrir ordenes.log (C:\PantallaCliente\ordenes\ordenes.log): "Receptor iniciado ... privilegios de administrador: True ... llaves conocidas: ..." y, cada 2 minutos, el estado publico en ordenes\estado publico.json.
+   - DIAGNOSTICO.bat ahora muestra la linea del receptor (tareas, ultima bitacora, contador aceptado).
+   - Desde el panel: una orden "diagnostico" a una caja; el resultado vuelve con el resumen y se ve en el panel. Hacerlo primero fuera del horario de atencion.
+   - Pruebas automaticas (GitHub Actions, windows-latest, Windows PowerShell 5.1, llave de PRUEBA solo del CI): carpeta "pruebas windows" (probar kit v4.0 ordenes.ps1, probar kit v4.0 sistema.ps1, probar kit v4.0 regresion.ps1 y el flujo prueba-kit-v40.yml).
+
+5) APAGADO Y REVERSA
+   - Apagar sin tocar nada mas, en una PC: crear el archivo vacio C:\PantallaCliente\ordenes\desactivadas (como administrador). El receptor sigue sondeando pero ignora toda orden y lo anota. Borrarlo lo reactiva.
+   - Apagar todo desde la base: UPDATE public.equipos_config SET valor = jsonb_set(valor, '{activo}', 'false') WHERE clave = 'canal_ordenes'; (la base deja de entregar y de aceptar ordenes), o desactivar la llave activa en public.equipos_firma_publicas: sin llave activa la base no puede reservar ordenes nuevas.
+   - Quitar el receptor de una PC: Unregister-ScheduledTask -TaskName "La Bomba Kit - Ordenes" -TaskPath "\La Bomba\" -Confirm:$false  y lo mismo con "La Bomba Kit - Orden en sesion"; luego volver a instalar la v3.9.
+   - Base de datos: la copia exacta de lo que habia antes (funciones y restricciones) esta en la tabla fact.resp_20261128_ordenes; la reversa esta escrita en el Libro de decisiones (clave facturador.equipo_caja.receptor_ordenes_28nov).
+
+6) LIMITES Y RIESGOS (los reales)
+   - El receptor corre como SYSTEM y "ejecutar" corre el script firmado con esos mismos privilegios: quien tenga la llave privada de firma puede hacer cualquier cosa en las cajas. La proteccion es que la llave privada solo vive en el Vault de la base y solo la usa la funcion equipos-orden con una sesion de administrador.
+   - Si la llave privada se pierde o se filtra: se genera una llave nueva (op generar_clave), se publica la nueva llave publica en el kit (lineas kid:blob; la vieja se puede dejar un tiempo para rotar) y se desactiva la vieja en la base. Una PC que no puede recibir el kit nuevo (apagada, sin red) sigue confiando en la llave vieja hasta que se actualice: por eso la rotacion usa varias lineas.
+   - Una PC revocada (revocar_equipo) pierde su identidad y debe enlazarse de nuevo con ENLAZAR EQUIPO.bat y un codigo nuevo.
+   - Si el estado local (contador) se dana o se borra, el receptor NO parte de cero: rechaza todo durante 15 minutos (el tiempo maximo de vigencia de una orden) para que no se puedan repetir ordenes viejas.
+   - Si la hora de la base y la de la PC difieren, el vencimiento usa la hora de la base.
+   - La captura de pantalla y las acciones de pantalla necesitan una sesion de usuario abierta; sin sesion informan que no pudieron.
