@@ -31,11 +31,11 @@ Dice ("Base instalada: " + $kitBase + "; paquete OTA: " + $kit40)
 Dice ("python: " + ((& python --version 2>&1) -join " ") + "; node: " + ((& node --version 2>&1) -join " ") + "; openssl: " + ((& openssl version 2>&1) -join " "))
 if ((-not $kitBase) -or (-not $kit40)) { Dice "FALTA una carpeta de kit"; exit 1 }
 
-$C = "C:\PantallaCliente"; $ordDir = "$C\ordenes"; $datDir = "$C\datos"; $T = "C:\ordenes-prueba"
+$C = "C:\PantallaCliente"; $ordDir = "$C\ordenes"; $datDir = "$C\datos"; $W = "C:\ordenes-prueba"
 $ps = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
 $TN = "La Bomba Kit - Ordenes"; $TS = "La Bomba Kit - Orden en sesion"; $TA = "La Bomba Kit - Actualizador"; $TR = "La Bomba Kit - Relanzar"; $TP = "\La Bomba\"
-if (Test-Path $T) { Remove-Item $T -Recurse -Force -ErrorAction SilentlyContinue }
-New-Item -ItemType Directory -Force $T | Out-Null
+if (Test-Path $W) { Remove-Item $W -Recurse -Force -ErrorAction SilentlyContinue }
+New-Item -ItemType Directory -Force $W | Out-Null
 
 # ---------- utilidades ----------
 function Tarea($n) { return (Get-ScheduledTask -TaskName $n -TaskPath $TP -ErrorAction SilentlyContinue) }
@@ -54,7 +54,7 @@ function Esperar-Tarea($nombre, $ruta, $segundos) {
 }
 function Como-Sistema($nombre, $linea, $segundos = 420) {
   # Corre una linea de comandos como SYSTEM con una tarea programada de un solo uso; devuelve el codigo de salida y vuelca la salida a la bitacora.
-  $o = "$T\salida-$nombre.txt"; Remove-Item $o -Force -ErrorAction SilentlyContinue
+  $o = "$W\salida-$nombre.txt"; Remove-Item $o -Force -ErrorAction SilentlyContinue
   $acc = New-ScheduledTaskAction -Execute "cmd.exe" -Argument ('/c "' + $linea + ' > "' + $o + '" 2>&1"')
   $pri = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
   Register-ScheduledTask -TaskName $nombre -Action $acc -Principal $pri -Force | Out-Null
@@ -106,7 +106,7 @@ function Parse-Ok($carpeta) {
 }
 function Variante($nombre, $version, $serie, $modo = "normal") {
   # Copia del kit v4.0 con otra version y serie (un "v4.1" de mentira) y, si se pide, con un defecto: latido-roto, asegurar-roto
-  $d = "$T\kit-$nombre"; if (Test-Path $d) { Remove-Item $d -Recurse -Force }
+  $d = "$W\kit-$nombre"; if (Test-Path $d) { Remove-Item $d -Recurse -Force }
   New-Item -ItemType Directory -Force $d | Out-Null
   foreach ($f in @(Get-ChildItem -LiteralPath $kit40 -File | Where-Object { $_.Extension -in ".ps1", ".bat", ".txt" })) { Copy-Item -LiteralPath $f.FullName -Destination $d }
   $u8 = New-Object Text.UTF8Encoding($true)
@@ -120,7 +120,7 @@ function Variante($nombre, $version, $serie, $modo = "normal") {
 }
 function Paquete($carpetaKit, $nombre, $estaciones = "caja-soda") {
   # Empaqueta con el script REAL de empaquetado (llave publica de ordenes de PRUEBA dentro; manifiesto firmado con la llave OTA de PRUEBA)
-  $srv = "$T\srv-$nombre"; if (Test-Path $srv) { Remove-Item $srv -Recurse -Force }
+  $srv = "$W\srv-$nombre"; if (Test-Path $srv) { Remove-Item $srv -Recurse -Force }
   $o = & python $empaquetar --kit $carpetaKit --linea-clave-archivo "$gen\clave.txt" --prueba --llave $llavePriv --salida $srv --estaciones $estaciones --relativa 2>&1
   Dice ("   empaquetar: " + (($o | ForEach-Object { [string]$_ }) -join " | "))
   return $srv
@@ -165,8 +165,8 @@ Ok ((Parse-Ok $kit40) -eq 0) "0) Ningun script del kit v4.0 tiene errores de sin
 $act40 = [IO.File]::ReadAllText("$kit40\20 actualizador.ps1", [Text.Encoding]::UTF8)
 Ok (($act40 -match 'Asegurar-Ordenes') -and ($act40 -match '\$VersionActualizador\s*=\s*3')) "0) el actualizador v4.0 trae el paso de asegurar el receptor (VersionActualizador 3)"
 Ok (Test-Path "$kit40\23 asegurar ordenes.ps1") "0) existe 23 asegurar ordenes.ps1"
-$gen = "$T\gen"
-$env:CLAVES_JWK = "$T\claves-jwk.json"; $env:VIGENCIA_S = "800"
+$gen = "$W\gen"
+$env:CLAVES_JWK = "$W\claves-jwk.json"; $env:VIGENCIA_S = "800"
 Push-Location (Join-Path $aqui "ordenes"); & node "firmar-casos.mjs" $gen "caja-soda" 2>&1 | ForEach-Object { Dice ("   node: " + $_) }; Pop-Location
 Ok (Test-Path "$gen\clave.txt") "0) Node genero la llave de PRUEBA de ordenes (su linea kid:blob viajara DENTRO del paquete OTA)"
 $lineaClave = (@(Get-Content "$gen\clave.txt" -Encoding UTF8 | Where-Object { $_.Trim() -and -not $_.StartsWith("#") }))[0].Trim()
@@ -176,8 +176,8 @@ Dice ("1) PC con el kit v" + $Base + " instalada (instalador real y tareas progr
 Matar-Kit
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $kitBase "1 crear accesos y arranque automatico.ps1") -Silencioso 2>&1 | ForEach-Object { Dice ("   paso1: " + $_) }
 # lo mismo que hace el paso 20 de "instalar todo.ps1" de la base: registrar las tareas OTA con la funcion de la base
-Set-Content -LiteralPath "$T\registrar-ota.ps1" -Value ('. "' + $C + '\config.ps1"' + "`r`n" + '. "' + $C + '\funciones.ps1"' + "`r`n" + '. "' + $C + '\funciones v3.ps1"' + "`r`n" + 'Write-Output (Registrar-Tareas-OTA)') -Encoding ASCII
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$T\registrar-ota.ps1" 2>&1 | ForEach-Object { Dice ("   tareas OTA: " + $_) }
+Set-Content -LiteralPath "$W\registrar-ota.ps1" -Value ('. "' + $C + '\config.ps1"' + "`r`n" + '. "' + $C + '\funciones.ps1"' + "`r`n" + '. "' + $C + '\funciones v3.ps1"' + "`r`n" + 'Write-Output (Registrar-Tareas-OTA)') -Encoding ASCII
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$W\registrar-ota.ps1" 2>&1 | ForEach-Object { Dice ("   tareas OTA: " + $_) }
 [IO.File]::WriteAllText("$datDir\equipo.json", (ConvertTo-Json -InputObject ([ordered]@{ estacion = "caja-soda"; token = "tok-prueba"; pc = $env:COMPUTERNAME })), (New-Object Text.UTF8Encoding($false)))
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$C\20 actualizador.ps1" -SoloComprobar -Ahora 2>&1 | Out-Null
 $verBase = Version-De
@@ -228,7 +228,7 @@ Ok ((Get-Content "$datDir\latido.txt" -Tail 40 -ErrorAction SilentlyContinue | O
 Ok ((-not (Tarea $TN)) -and (-not (Tarea $TS))) "3) LIMITE CONOCIDO: el actualizador viejo solo copia archivos; todavia no hay tareas de ordenes (las registra la siguiente corrida, ya con el codigo nuevo)"
 Ok ((Xml-Tarea $TA) -eq $xmlAct0) "3) la tarea del actualizador no cambio"
 Ok ((Get-FileHash "$datDir\equipo.json").Hash -eq $hashEquipo) "3) la identidad de la PC (datos\equipo.json) se conservo byte por byte"
-Ok ((Receptores).Count -eq 0) "3) todavia no hay receptor corriendo"
+Ok (@(Receptores).Count -eq 0) "3) todavia no hay receptor corriendo"
 Ok ((Get-Content "$C\20 actualizador.ps1" -Raw) -match 'VersionActualizador\s*=\s*3') "3) el actualizador que quedo en la PC es el nuevo (version 3)"
 Matar-Kit   # (solo para que el latido de prueba no se lleve la cola de eventos mientras se comprueba)
 
@@ -246,7 +246,7 @@ Ok (Test-Path $ordDir) "4) existe la carpeta ordenes"
 Ok (-not (Tiene-Escritura-Usuarios $ordDir)) "4) la carpeta ordenes no es escribible por el grupo Usuarios"
 $t = 0; while (-not (Test-Path "$ordDir\ordenes.log") -and $t -lt 60) { Start-Sleep -Seconds 2; $t += 2 }
 Start-Sleep -Seconds 4
-Ok ((Receptores).Count -eq 1) ("4) hay UN receptor corriendo (" + (Receptores).Count + ")")
+Ok (@(Receptores).Count -eq 1) ("4) hay UN receptor corriendo (" + @(Receptores).Count + ")")
 $lg = ""; if (Test-Path "$ordDir\ordenes.log") { $lg = [IO.File]::ReadAllText("$ordDir\ordenes.log", [Text.Encoding]::UTF8) }
 Ok (($lg -match "Receptor iniciado") -and ($lg -match "privilegios de administrador: True")) "4) el receptor arranco como SYSTEM y dejo su bitacora"
 $la = Log-Act
@@ -266,7 +266,7 @@ $cod = Tarea-Real-Actualizador
 $ultimas = ((Log-Act) -split "`r?`n" | Where-Object { $_ -match "Ordenes \(corrida\)" } | Select-Object -Last 1)
 Ok ($ultimas -match "receptor de ordenes en orden, sin cambios") ("5) la bitacora dice 'sin cambios' (" + $ultimas + ")")
 Ok (((Xml-Tarea $TN) -eq $xO) -and ((Xml-Tarea $TS) -eq $xS)) "5) las tareas quedaron identicas"
-Ok (((Receptores).Count -eq 1) -and ((Receptores | Select-Object -First 1).ProcessId -eq $pidRec)) "5) sigue el mismo receptor, sin una segunda copia"
+Ok ((@(Receptores).Count -eq 1) -and ((Receptores | Select-Object -First 1).ProcessId -eq $pidRec)) "5) sigue el mismo receptor, sin una segunda copia"
 Ok ((Cola-Eventos) -notmatch "receptor de ordenes") "5) no se avisa al panel de nada (no hubo cambios)"
 
 # ---------- 6) el receptor responde a una orden firmada, con la llave que llego por el aire ----------
@@ -275,11 +275,11 @@ Disable-ScheduledTask -TaskName $TN -TaskPath $TP | Out-Null
 Stop-ScheduledTask -TaskName $TN -TaskPath $TP -ErrorAction SilentlyContinue
 foreach ($p in @(Receptores)) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
 Start-Sleep -Seconds 2
-$gen2 = "$T\gen2"; $env:VIGENCIA_S = "800"
+$gen2 = "$W\gen2"; $env:VIGENCIA_S = "800"
 Push-Location (Join-Path $aqui "ordenes"); & node "firmar-casos.mjs" $gen2 "caja-soda" 2>&1 | ForEach-Object { Dice ("   node: " + $_) }; Pop-Location
 Ok ((@(Get-Content "$gen2\clave.txt" -Encoding UTF8 | Where-Object { $_.Trim() -and -not $_.StartsWith("#") }))[0].Trim() -ceq $lineaClave) "6) las ordenes nuevas estan firmadas por la MISMA llave cuya parte publica viajo en el paquete"
-$srvSim = "$T\srvsim"; New-Item -ItemType Directory -Force $srvSim | Out-Null
-$ident = "$T\equipo prueba.json"
+$srvSim = "$W\srvsim"; New-Item -ItemType Directory -Force $srvSim | Out-Null
+$ident = "$W\equipo prueba.json"
 [IO.File]::WriteAllText($ident, (ConvertTo-Json -InputObject ([ordered]@{ estacion = "caja-soda"; token = "tok-prueba"; pc = $env:COMPUTERNAME })), (New-Object Text.UTF8Encoding($false)))
 $c1 = [IO.File]::ReadAllText("$gen2\caso-01-cola.json", [Text.Encoding]::UTF8) | ConvertFrom-Json
 $c4 = [IO.File]::ReadAllText("$gen2\caso-04-cola.json", [Text.Encoding]::UTF8) | ConvertFrom-Json
@@ -287,7 +287,7 @@ $s1 = [IO.File]::ReadAllText("$gen2\caso-01-scripts.json", [Text.Encoding]::UTF8
 [IO.File]::WriteAllText("$srvSim\cola.json", (ConvertTo-Json -InputObject @($c1[0], $c4[0]) -Depth 8), (New-Object Text.UTF8Encoding($false)))
 [IO.File]::WriteAllText("$srvSim\scripts.json", $s1, (New-Object Text.UTF8Encoding($false)))
 $id1 = $c1[0].id; $id4 = $c4[0].id
-icacls.exe $T /grant "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" 2>&1 | Out-Null
+icacls.exe $W /grant "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" 2>&1 | Out-Null
 $py = Start-Process -FilePath "python" -ArgumentList @(('"' + (Join-Path $aqui "ordenes\servidor-simulado.py") + '"'), "--dir", $srvSim, "--puerto", "8779", "--identidad", ('"' + $ident + '"')) -PassThru -WindowStyle Hidden
 Start-Sleep -Seconds 3
 Remove-Item "$ordDir\ordenes.log", "$ordDir\estado.json", "$ordDir\estado.json.bak" -Force -ErrorAction SilentlyContinue
@@ -318,8 +318,8 @@ Ok ($null -ne (Tarea $TS)) "7) la tarea 'Orden en sesion' se volvio a crear"
 Ok (-not (Tiene-Escritura-Usuarios $ordDir)) "7) los permisos de la carpeta ordenes se corrigieron"
 $claveOtra = ""; if (Test-Path "$C\orden clave publica.txt") { $claveOtra = ((@(Get-Content "$C\orden clave publica.txt" -Encoding UTF8 | Where-Object { $_.Trim() -and -not $_.StartsWith("#") })) -join "|") }
 Ok ($claveOtra -ceq $lineaClave) "7) la llave publica volvio (recuperada del ultimo paquete del OTA)"
-$t = 0; while (((Receptores).Count -eq 0) -and $t -lt 40) { Start-Sleep -Seconds 2; $t += 2 }
-Ok ((Receptores).Count -eq 1) "7) el receptor volvio a arrancar"
+$t = 0; while ((@(Receptores).Count -eq 0) -and $t -lt 40) { Start-Sleep -Seconds 2; $t += 2 }
+Ok (@(Receptores).Count -eq 1) "7) el receptor volvio a arrancar"
 Ok ((Cola-Eventos) -match "reparacion.*receptor de ordenes asegurado") "7) se aviso al panel de lo que se reparo"
 
 # ---------- 8) el paso tambien corre dentro de Aplicar, antes de relanzar ----------
@@ -337,8 +337,8 @@ $la = Log-Act
 $iA = $la.LastIndexOf("Ordenes (al aplicar 4.1 prueba) CAMBIO: tareas programadas registradas"); $iR = $la.LastIndexOf("Archivos cambiados")
 Ok (($iA -ge 0) -and ($iR -gt $iA)) ("8) la bitacora muestra el paso ANTES de 'Archivos cambiados ... Relanzar' (posiciones " + $iA + " < " + $iR + ")")
 Ok (((Tarea $TN) -ne $null) -and ((Tarea $TS) -ne $null)) "8) las dos tareas de ordenes estan registradas"
-$t = 0; while (((Receptores).Count -eq 0) -and $t -lt 40) { Start-Sleep -Seconds 2; $t += 2 }
-Ok ((Receptores).Count -eq 1) "8) el receptor esta corriendo"
+$t = 0; while ((@(Receptores).Count -eq 0) -and $t -lt 40) { Start-Sleep -Seconds 2; $t += 2 }
+Ok (@(Receptores).Count -eq 1) "8) el receptor esta corriendo"
 $dj = Diario-Ota; $st = Estado-Ota
 Ok (($dj.estado -eq "confirmada") -and ($st.ultimo_resultado -eq "ok")) "8) la actualizacion quedo confirmada"
 Matar-Kit
@@ -371,7 +371,7 @@ Matar-Kit
 Dice "11) Un paquete sin los archivos del receptor se rechaza (no se puede quitar el receptor por el aire por descuido)"
 $k44 = Variante "v44" "4.4 prueba sin receptor" 44
 foreach ($n in @("15 ordenes.ps1", "15b ordenes sesion.ps1", "funciones ordenes.ps1", "23 asegurar ordenes.ps1")) { Remove-Item "$k44\$n" -Force }
-$srv44 = "$T\srv-v44"; if (Test-Path $srv44) { Remove-Item $srv44 -Recurse -Force }
+$srv44 = "$W\srv-v44"; if (Test-Path $srv44) { Remove-Item $srv44 -Recurse -Force }
 $o = & python $crear $k44 --llave $llavePriv --salida $srv44 --estaciones caja-soda --relativa 2>&1; Dice ("   crear_lanzamiento: " + ($o -join " "))
 $cod = Actualizar "PruebaOtaV44" "$srv44\manifiesto.json" 20
 Ok ((Version-De) -eq "4.2 prueba paso roto") "11) la version no cambio"
@@ -389,7 +389,7 @@ $cod = Actualizar "PruebaOtaCorte" "$srv44\manifiesto.json" 20
 Ok ((Version-De) -like ($Base + "*")) ("12) la PC volvio a la version " + $Base + " (es: " + (Version-De) + ")")
 Ok ((-not (Tarea $TN)) -and (-not (Tarea $TS))) "12) las tareas del receptor se quitaron (ya no hay receptor al que apuntar)"
 Ok (-not (Test-Path "$C\15 ordenes.ps1")) "12) el archivo del receptor ya no esta"
-Ok ((Receptores).Count -eq 0) "12) ningun receptor sigue corriendo"
+Ok (@(Receptores).Count -eq 0) "12) ningun receptor sigue corriendo"
 Ok ((Log-Act) -match "se quitaron 2 tareas programadas del receptor") "12) la bitacora lo explica"
 Ok ((Tarea $TA) -and (Tarea $TR) -and ((Xml-Tarea $TA) -eq $xmlAct0)) "12) la tarea del actualizador sigue intacta"
 
