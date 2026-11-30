@@ -90,6 +90,7 @@ public final class AprovisionarPolitica {
     public static Plan validar(String cuerpo, String[] motivo, String basePrueba) {
         final String urlSms = basePrueba != null ? basePrueba + "/sms" : URL_SMS;
         final String urlLatido = basePrueba != null ? basePrueba + "/latido" : URL_LATIDO;
+        if (cuerpo == null) return no(motivo, "json");
         try {
             JSONObject r = new JSONObject(cuerpo);
             if (!r.optBoolean("ok", false)) return no(motivo, "respuesta_no_ok");
