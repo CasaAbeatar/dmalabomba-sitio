@@ -164,6 +164,17 @@
             android:name=".ActualizacionReceptor"
             android:exported="false" />
 
+        <!-- 2.13.0: autoconfiguracion del telefono por cable. Solo la dispara quien tenga android.permission.DUMP (el shell de adb;
+             ninguna app de terceros lo tiene) y ademas exige un codigo de un solo uso que valida el servidor. Ver AprovisionarReceiver. -->
+        <receiver
+            android:name=".AprovisionarReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="tech.bogomolov.incomingsmsgateway.APROVISIONAR" />
+            </intent-filter>
+        </receiver>
+
         <!-- Segundo vigilante: solo lo dispara la alarma que la propia app programa. -->
         <receiver
             android:name=".GuardianAlarmReceiver"
