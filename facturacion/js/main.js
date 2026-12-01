@@ -10,6 +10,8 @@ import { crearShell } from './shell.js';
 import { pantallaHoy } from './ui_hoy.js';
 import { leerVerComo, olvidarVerComo, cintillaVerComo } from './ver_como.js';
 import { iniciarBuscadoresBorrar } from './buscador_borrar.js';
+import { cargarBanderaSinpe, sinpeActivo } from './api_sinpe.js';
+import { avisoBateria } from './bateria_sinpe.js';
 iniciarBuscadoresBorrar();
 
 const raiz = document.getElementById('app');
@@ -855,12 +857,25 @@ function armarApp(reciente = false) {
   { const c = cintillaVerComo(app); if (c) document.body.append(c); } // mientras se ve como otro usuario: quién es y «Volver a mi usuario»
   if (window.ResizeObserver) new ResizeObserver(() => sincronizarAlturas()).observe(cab);
   pintarCabecera();
+  arrancarAvisoBateria();
   // Recién entró: al inicio. Si recargó la página, o regresó tras un fallo, se queda en la dirección que tenía.
   mostrar(reciente ? INICIO : destinoDe(location.hash), true);
   programarAlertas(); // después de pintar: no retrasa la carga inicial
   // La contadora, apenas entra, ve primero lo que le toca responder o confirmar (vale para las dos empresas)
   if (reciente && app.admin && String(app.ctx.usuario || '').toLowerCase() === 'adriana') import('./revision_contadora.js').then((m) => m.abrirRevisionContadora(app)).catch((e) => console.error(e));
 }
+// Aviso grande de batería baja del teléfono de SINPE (30 nov 2026): solo la persona de caja, en cualquier pantalla de su sesión; apagado si la bandera de SINPE está apagada
+let bateriaAviso = null;
+function arrancarAvisoBateria() {
+  quitarAvisoBateria();
+  if (app.admin) return;
+  const socId = app.socId, empresa = app.empresa?.codigo || 'soda';
+  Promise.race([cargarBanderaSinpe(), new Promise((ok) => setTimeout(ok, 3000))]).then(() => {
+    if (bateriaAviso || !app.ctx || app.socId !== socId || app.admin || !sinpeActivo()) return;
+    bateriaAviso = avisoBateria({ soc: socId, empresa });
+  }).catch(() => {});
+}
+function quitarAvisoBateria() { bateriaAviso?.destruir(); bateriaAviso = null; }
 function irAAnular() {
   // Si ya está en «Anular y reimprimir», basta con llevar el cursor al buscador y no se pierde lo que se ve
   const b = app.moduloActual?.id === 'anular' ? document.getElementById('anular-buscar') : null;
@@ -877,6 +892,7 @@ async function cerrarSesion() {
   cerrando = true;
   try {
     clearInterval(alTimer); alSeq++;
+    quitarAvisoBateria();
     try { limpieza?.(); } catch { /* nada */ }
     limpieza = null;
     await cerrarVentanas();

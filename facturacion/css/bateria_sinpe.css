@@ -1,0 +1,15 @@
+/* Aviso de batería baja del teléfono de SINPE (caja). Ventana grande al centro, líneas finas, sin negro. Soda: franja roja con letras ámbar. Pollos: franja ámbar con letras rojas. */
+.bat-fondo{position:fixed;inset:0;z-index:9000;display:flex;align-items:center;justify-content:center;padding:1rem;background:rgba(251,248,242,.82);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);font-family:var(--letra)}
+.bat-caja{width:min(560px,100%);max-height:100%;overflow:auto;border:1px solid var(--linea2);border-radius:16px;background:#fdfbf7;box-shadow:0 18px 50px rgba(120,60,20,.22)}
+.bat-banda{padding:.7rem 1.2rem;text-align:center;font-weight:600;letter-spacing:.06em;text-transform:uppercase;font-size:.95rem;background:var(--rojo);color:var(--ambar)}
+.bat-fondo[data-emp=pollos] .bat-banda{background:var(--ambar);color:var(--rojo-osc)}
+.bat-cuerpo-aviso{display:flex;flex-direction:column;align-items:center;gap:.7rem;padding:1.6rem 1.4rem 1.5rem;text-align:center}
+.bat-cuerpo-aviso h2{font-size:clamp(1.5rem,5vw,2rem);line-height:1.15;color:var(--rojo)}
+.bat-icono{display:flex;align-items:center}
+.bat-cuerpo{display:block;width:96px;height:46px;border:3px solid var(--rojo);border-radius:9px;padding:4px;box-sizing:border-box}
+.bat-relleno{display:block;height:100%;min-width:6px;border-radius:4px;background:var(--rojo)}
+.bat-punta{width:7px;height:20px;margin-left:2px;border-radius:0 4px 4px 0;background:var(--rojo)}
+.bat-pct{font-size:clamp(2.6rem,12vw,4rem);line-height:1;font-weight:600;color:var(--rojo);letter-spacing:-.02em}
+.bat-texto{margin:0;max-width:34ch;font-size:1.15rem;line-height:1.4;color:var(--tinta)}
+.bat-ok{margin-top:.6rem;min-height:52px;padding:.8rem 1.6rem;font-size:1.1rem}
+@media (prefers-reduced-motion:no-preference){.bat-caja{animation:bat-entra .18s ease-out}@keyframes bat-entra{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}}
