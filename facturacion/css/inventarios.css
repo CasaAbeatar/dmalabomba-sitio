@@ -73,7 +73,7 @@ body:has(.inv-fondo) .cabecera:has(.cab-usuario.abierto){z-index:120}
 .inv-hoy-tit{grid-column:2;font-weight:700;font-size:1.05rem;line-height:1.2}
 .inv-hoy-txt{grid-column:1/-1;grid-row:3;margin-top:.45rem;color:var(--tinta2);font-size:.92rem;line-height:1.35}
 .inv-hoy-ver{grid-column:1/-1;grid-row:4;margin-top:.55rem;justify-self:start;padding:0;border:0;background:none;font-weight:700;font-size:.95rem;color:var(--rojo)}
-.inv-hoy-ver::after{content:' ›'}
+.inv-hoy-ver::after{content:' ›';content:' ›' / ''}
 .inv-hoy-tarj:hover .inv-hoy-ver{text-decoration:underline}
 .inv-hoy-extras{display:flex;flex-wrap:wrap;gap:.6rem}
 .inv-hoy-extras .btn{justify-content:flex-start;text-align:left}

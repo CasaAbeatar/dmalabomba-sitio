@@ -234,9 +234,10 @@
 .cobro-doc .cli{color:var(--tinta2);font-size:.92rem;overflow-wrap:anywhere}
 .medios{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem}
 .medio-btn{width:100%;min-height:64px;padding:.5rem .4rem;border:2px solid var(--borde-control,#8f8672);border-radius:var(--r);background:#fff;font:inherit;font-size:1.15rem;font-weight:700;cursor:pointer;box-shadow:0 1px 0 rgba(0,0,0,.12)}
-.medio-btn:hover{border-color:var(--verde)}
+.medio-btn:hover{border-color:var(--tinta2)}
 @media(max-width:360px){.medio-btn{font-size:1rem;padding-inline:.25rem}}
 .medio-btn[aria-pressed=true]{background:var(--verde-suave);border-color:var(--verde);color:var(--verde);box-shadow:0 0 0 1px var(--verde) inset}
+.medio-btn[aria-pressed=true]::before{content:'✓ ';content:'✓ ' / ''}/* revisión 1-dic: la selección no depende solo del color */
 .rapidos{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem}
 .rapidos .btn{min-height:52px}
 .pago-item{display:flex;justify-content:space-between;align-items:center;gap:.6rem;padding:.6rem .8rem;border:1px solid var(--linea);border-radius:var(--r);background:#fff}
@@ -371,10 +372,10 @@
 .cobro-fijo .cobro-total .monto{font-size:1.9rem;line-height:1.1}
 .cobro-fijo .cobro-resumen{padding:.4rem .8rem;min-height:48px}
 .cobro-fijo .cobro-resumen .grande{font-size:1.35rem}
-.cobro-doc-linea{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}/* racionaliza 1-dic: el mismo dato ya está en el recuadro «Documento»; queda para lectores de pantalla */
-.modal:has(.cobro-pie) .modal-tit .cerrar{display:none}/* racionaliza 1-dic: «Volver» del pie hace lo mismo */
+.cobro-fijo .cobro-doc-linea{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.9rem;font-weight:600;color:var(--tinta2)}/* revisión 1-dic: el recuadro «Documento» se desplaza con el cuerpo; esta línea fija deja ver siempre si sale factura o tiquete */
+.modal:has(.cobro-pie,.exito) .modal-tit .cerrar{display:none}/* racionaliza 1-dic: «Volver» del pie hace lo mismo */
 .modal-cuerpo:has(.cobro-fijo){scroll-padding-top:9.5rem}
-@media(max-height:560px){.cobro-fijo{position:static;margin-top:0;border-bottom:0;padding:0}.modal-cuerpo:has(.cobro-fijo){scroll-padding-top:0}}
+@media(max-height:600px){.cobro-fijo{position:static;margin-top:0;border-bottom:0;padding:0}.modal-cuerpo:has(.cobro-fijo){scroll-padding-top:0}}
 
 .cuentas-extras{display:flex;gap:.5rem;flex-wrap:wrap;justify-content:flex-end;margin-top:-.3rem}
 .cuentas-extras .btn{min-height:48px}
