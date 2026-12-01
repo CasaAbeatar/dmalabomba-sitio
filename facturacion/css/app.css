@@ -86,7 +86,7 @@ button.cab-emp{min-height:48px;display:inline-flex;align-items:center;appearance
 button.cab-emp:hover{text-decoration:underline}
 button.marca{min-height:48px;min-width:44px;appearance:none;background:none;border:0;padding:0;color:inherit;cursor:pointer;border-radius:6px}
 .cab-franja .amb{flex:0 0 auto;font-size:.74rem;font-weight:700;letter-spacing:.07em;text-transform:uppercase;border-radius:6px;padding:.05rem .5rem;white-space:nowrap}
-.cab-franja .amb-prueba{background:#1d1a17;color:#f3a62c;border:1px solid #1d1a17}
+.cab-franja .amb-prueba{background:var(--ambar-suave);color:#7a4a00;border:1px solid var(--ambar)}
 .cab-franja .amb-prod{background:#fff;color:var(--rojo-osc);border:1px solid #fff}
 /* Fila principal: una cuadrícula cuyas áreas cambian según la vista */
 .cab-fila{display:grid;align-items:center;gap:.4rem .7rem;padding:.45rem 1rem;max-width:1400px;margin:0 auto;grid-template-columns:auto 1fr auto auto;grid-template-areas:'marca estado anular menu'}

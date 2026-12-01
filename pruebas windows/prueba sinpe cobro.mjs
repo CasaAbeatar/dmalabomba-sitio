@@ -221,7 +221,7 @@ try {
     anotar('[A] Lista flotante: muestra los SINPE y el indicador del teléfono, sin «null»', /Teléfono de SINPE conectado/.test(flot) && /ARAICA LARIOS/.test(flot) && sinNull(flot));
     await pag.screenshot({ path: path.join(salida, 'cobro A 1 lista flotante escritorio.png') });
     await pag.keyboard.press('Escape'); await pag.waitForTimeout(400);
-    if (await pag.locator('.sinpe-fila').count()) { const x = pag.getByRole('button', { name: /Cerrar|✕|×/ }).last(); await x.click({ timeout: 2000 }).catch(() => {}); }
+    if (await pag.locator('.sinpe-fila').count()) { const x = pag.getByRole('button', { name: /Volver|Cerrar|✕|×/ }).last(); await x.click({ timeout: 2000 }).catch(() => {}); }
 
     // 2. Armar venta y abrir el cobro
     await armar(pag);
@@ -256,7 +256,7 @@ try {
     anotar('[A] Sin SINPE escogido «Cobrar» sigue disponible', await botonCobrar(pag).isEnabled());
     // 6. Cerrar el cobro sin cobrar con un SINPE escogido: nada queda ligado
     await pag.locator('.sinpe-fila[data-id=p1] button').click(); await pag.waitForTimeout(700);
-    await pag.locator('.modal-fondo').last().getByRole('button', { name: /Cerrar/ }).first().click(); await pag.waitForTimeout(1000);
+    await pag.locator('.modal-fondo').last().getByRole('button', { name: /Volver|Cerrar/ }).first().click(); await pag.waitForTimeout(1000);
     anotar('[A] Cerrar el cobro con un SINPE escogido: la pantalla del cliente vuelve a la cuenta sin nombre', (await vista()) === 'cuenta' && !/Tiffany|Araica|Pago recibido/i.test(await textoCli()));
     anotar('[A] Cerrar el cobro con un SINPE escogido: la base lo libera y la cuenta sigue abierta', !mundo.sinpe.usados.has('p1') && [...mundo.ventas.values()][0].estado === 'abierta');
     // 7. Cobrar con SINPE escogido (venta #1)
