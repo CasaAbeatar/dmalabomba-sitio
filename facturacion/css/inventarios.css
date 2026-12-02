@@ -85,6 +85,10 @@ body:has(.inv-fondo) .cabecera:has(.cab-usuario.abierto){z-index:120}
 .inv-sec-tit{font-size:1.2rem;font-weight:700;line-height:1.2}
 .inv-sec-tit::after{content:' ›';color:var(--rojo)}
 .inv-sec-desc{color:var(--tinta2);font-size:.93rem;line-height:1.35}
+.inv-menu.agrupado .inv-menu-grupo{display:flex;flex-direction:column;gap:.7rem;min-width:0}
+.inv-menu-tit{margin:0;font-size:.82rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--tinta2)}
+html body .inv-menu.agrupado{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
+@media(max-width:900px){html body .inv-menu.agrupado{grid-template-columns:minmax(0,1fr)}}
 .inv-sec-solo{margin-top:auto;font-size:.78rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--tinta2)}
 .inv-valor{display:flex;flex-direction:column;gap:.8rem;padding-top:1.2rem;border-top:1px solid var(--linea2)}
 .inv-valor-cab p{margin-top:.2rem;font-size:.92rem}

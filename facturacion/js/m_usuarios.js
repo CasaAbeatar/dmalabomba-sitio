@@ -67,9 +67,8 @@ export default {
     function tarjeta(u) {
       const yo = esYo(u);
       const ultimo = u.ultimo_ingreso ? 'Último ingreso: ' + fechaHora(u.ultimo_ingreso) : 'Todavía no ha ingresado';
-      const btnNombre = h('button.btn', { type: 'button', onclick: () => cambiarNombre(u) }, 'Cambiar nombre');
-      const btnPin = u.ver_claves ? h('button.btn', { type: 'button', onclick: (e) => cambiarClave(u, e.currentTarget) }, 'Cambiar clave') : null; // solo el administrador general (la base lo exige)
-      const btnAdmin = yo ? null : h('button.btn', { type: 'button', onclick: (e) => cambiarAdmin(u, e.currentTarget) }, u.admin ? 'Pasar a Caja' : 'Hacer administrador');
+      // 1 dic 2026: nombre, clave y tipo de usuario se cambian en UNA sola ventana («Editar usuario»); aquí queda solo ese botón y el de activar o desactivar
+      const btnEditar = h('button.btn', { type: 'button', onclick: () => editar(u) }, 'Editar usuario');
       const btnActivo = yo ? null : h('button.btn' + (u.activo ? '.peligro' : ''), { type: 'button', onclick: (e) => cambiarActivo(u, e.currentTarget) }, u.activo ? 'Desactivar' : 'Activar de nuevo');
       return h('div.mt-item' + (u.activo ? '' : '.apagado'),
         h('div.mt-datos',
@@ -83,7 +82,7 @@ export default {
             u.activo ? null : h('span.chip.mal', 'Desactivado: no puede entrar'),
             otrasEmpresas(u).map((e) => h('span.chip.gris', 'También entra a ' + nombreLocal(e))),
             u.debe_cambiar_pin ? h('span.chip.espera', 'Debe cambiar su clave al entrar') : null)),
-        h('div.mt-btns', btnNombre, btnPin, btnAdmin, btnActivo));
+        h('div.mt-btns', btnEditar, btnActivo));
     }
 
     /* ---------- Seguridad del ingreso: avisos por muchos intentos fallidos de clave (fx_login_alertas) ---------- */
@@ -224,13 +223,6 @@ export default {
       });
     }
 
-    async function cambiarNombre(u) {
-      const v = await pedir({ titulo: 'Cambiar nombre', etiqueta: 'Nombre de la persona', valor: u.nombre || '', boton: 'Guardar nombre', nota: 'El usuario para entrar (' + u.usuario + ') no cambia.' });
-      if (v == null) return;
-      if (!v.trim()) return toast('Escriba un nombre.', 'error');
-      await guardar(null, { id: u.id, nombre: v.trim() }, 'Nombre guardado.');
-    }
-
     // Solo el administrador general: escribe la clave que quiera (4 números), sin cambio obligatorio después
     function cambiarClave(u, btn) {
       const err = h('div.error-caja', { hidden: true, role: 'alert' });
@@ -251,11 +243,54 @@ export default {
       pin.focus(); pin.select();
     }
 
-    async function cambiarAdmin(u, btn) {
-      if (u.admin && u.activo && adminsActivos() <= 1) return toast('Tiene que quedar al menos un administrador activo. Primero haga administrador a otra persona.', 'error', 7000);
-      const ok = await confirmar(u.admin ? '¿Dejar a ' + (u.nombre || u.usuario) + ' como Caja? Seguirá facturando, pero ya no podrá ver Usuarios ni el resto de la administración.' : '¿Hacer administrador a ' + (u.nombre || u.usuario) + '? Tendrá el mismo acceso que cualquier administrador: crear usuarios, reiniciar claves, desactivar personas y ver todo el sistema.');
-      if (!ok) return;
-      await guardar(btn, { id: u.id, admin: !u.admin }, u.admin ? 'Ahora es de Caja.' : 'Ahora es administrador.');
+    // Editar usuario: nombre, clave (solo el administrador general, que es quien la ve) y tipo (Caja o Administrador) en una sola ventana.
+    // Cada cambio se guarda con la misma llamada de siempre (una por dato que cambió), así la base recibe exactamente lo que ya conocía.
+    function editar(u) {
+      const yo = esYo(u);
+      const err = h('div.error-caja', { hidden: true, role: 'alert' });
+      const mostrar = (m, el) => { err.textContent = m; err.hidden = !m; el?.focus(); };
+      const nom = h('input.campo', { type: 'text', autocomplete: 'off', value: u.nombre || '', 'aria-label': 'Nombre de la persona' });
+      const pin = u.ver_claves ? soloDigitos(h('input.campo', { type: 'text', inputmode: 'numeric', autocomplete: 'off', maxlength: 4, value: u.clave || '', 'aria-label': 'clave de 4 números' }), 4) : null;
+      let admin = !!u.admin;
+      const nota = h('p.mt-nota', { hidden: true, role: 'status' });
+      const avisarTipo = () => {
+        nota.hidden = admin === !!u.admin;
+        nota.textContent = admin ? 'Tendrá el mismo acceso que cualquier administrador: crear usuarios, reiniciar claves, desactivar personas y ver todo el sistema.' : 'Seguirá facturando, pero ya no podrá ver Usuarios ni el resto de la administración.';
+      };
+      const rCaja = h('input', { type: 'radio', name: 'tipo-usuario', checked: !u.admin, onchange: () => { admin = false; avisarTipo(); } });
+      const rAdmin = h('input', { type: 'radio', name: 'tipo-usuario', checked: !!u.admin, onchange: () => { admin = true; avisarTipo(); } });
+      const m = modal({
+        titulo: 'Editar a ' + nombrePropio(u.nombre || u.usuario), ancho: 520,
+        contenido: h('div.mt-form', err,
+          campo('Nombre de la persona', nom, 'El usuario para entrar (' + u.usuario + ') no cambia.'),
+          pin ? h('div.col', { style: 'gap:.3rem' }, campo('Clave (4 números)', pin, 'La persona entra con esta clave y no tiene que cambiarla. Usted la verá siempre en Usuarios.'),
+            h('div.fila', h('button.btn', { type: 'button', onclick: () => { pin.value = pinAzar(); pin.focus(); } }, 'Poner una al azar'))) : null,
+          yo ? null : h('div.col', { style: 'gap:.3rem' }, h('span.etq', 'Tipo de usuario'),
+            h('div.mt-radios', h('label', rCaja, 'Caja'), h('label', rAdmin, 'Administrador')),
+            h('small.tenue', 'Caja: factura, crea y edita clientes, anula y reimprime facturas, y abre y cierra la caja. Administrador: todo eso y además el resto del sistema.'), nota)),
+        botones: [{ texto: 'Cancelar', clase: 'suave', onclick: (c) => c() }, { texto: 'Guardar', clase: 'primario', onclick: async (c) => {
+          mostrar('');
+          const nombre = nom.value.trim();
+          if (!nombre) return mostrar('Escriba un nombre.', nom);
+          const cambios = [];
+          if (nombre !== (u.nombre || '').trim()) cambios.push([{ id: u.id, nombre }, 'Nombre guardado.']);
+          if (pin && pin.value !== (u.clave || '')) {
+            if (!/^\d{4}$/.test(pin.value)) return mostrar('La clave debe tener exactamente 4 números.', pin);
+            cambios.push([{ id: u.id, pin: pin.value }, 'Clave guardada. Si esa persona tenía la sesión abierta, tendrá que entrar de nuevo.']);
+          }
+          if (!yo && admin !== !!u.admin) {
+            if (u.admin && u.activo && adminsActivos() <= 1) return mostrar('Tiene que quedar al menos un administrador activo. Primero haga administrador a otra persona.');
+            cambios.push([{ id: u.id, admin }, admin ? 'Ahora es administrador.' : 'Ahora es de Caja.']);
+          }
+          if (!cambios.length) return c();
+          const b = m.el.querySelector('.modal-pie .primario');
+          await conBoton(b, async () => {
+            try { for (const [datos, mensaje] of cambios) { await api.usuarioGuardar(datos); toast(mensaje); } c(); }
+            finally { await cargar(); } // si un cambio falló a medias, la lista muestra lo que sí quedó guardado
+          });
+        } }],
+      });
+      nom.focus(); nom.select();
     }
 
     async function cambiarActivo(u, btn) {

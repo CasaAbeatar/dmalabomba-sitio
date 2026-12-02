@@ -8,15 +8,23 @@ import { cargarCss, cargando, falla, plural, diaLargo, crearCacheArticulos, empr
 
 // Las secciones, en el orden en que se ven. cargar() trae su archivo solo cuando se abre.
 const SECCIONES = [
-  { id: 'recibir', titulo: 'Por recibir', desc: 'Facturas de proveedores con líneas que todavía no entran a la bodega', cargar: () => import('./m_inv_recibir.js') },
+  { id: 'recibir', titulo: 'Por recibir', desc: 'Facturas de proveedores con líneas que todavía no entran a la bodega', soloHoy: true, cargar: () => import('./m_inv_recibir.js') },
   { id: 'existencias', titulo: 'Existencias', desc: 'Qué hay en cada bodega y local, con sus lotes', cargar: () => import('./m_inv_existencias.js') },
-  { id: 'bodega', titulo: 'Bodega', desc: 'Qué hay en cada local, mínimos propuestos, alertas de bajo mínimo y conteo físico', cargar: () => import('./m_inv_bodega.js') },
+  { id: 'bodega', titulo: 'Bodega', desc: 'Qué hay en cada local, mínimos propuestos y alertas de bajo mínimo', cargar: () => import('./m_inv_bodega.js') },
   { id: 'mover', titulo: 'Mover entre bodegas', desc: 'Pasar mercadería de la bodega central a un local, o de un lugar a otro', cargar: () => import('./m_inv_mover.js') },
   { id: 'salidas', titulo: 'Salidas y mermas', desc: 'Lo que se usó, lo que se dañó o se botó, y el porcionado', cargar: () => import('./m_inv_mover.js') },
   { id: 'conteo', titulo: 'Conteo físico', desc: 'Contar lo que hay de verdad y corregir lo que dice el sistema', cargar: () => import('./m_inv_conteo.js') },
   { id: 'historial', titulo: 'Historial', desc: 'Todas las entradas y salidas, con quién las hizo y por qué', cargar: () => import('./m_inv_historial.js') },
   { id: 'notas', titulo: 'Notas de proveedor', desc: 'Notas de crédito y débito de proveedores por revisar', cargar: () => import('./m_inv_notas.js') },
   { id: 'catalogo', titulo: 'Catálogo', desc: 'Artículos, categorías, ubicaciones, reglas CABYS, correcciones y ajustes', soloAdmin: true, cargar: () => import('./m_inv_catalogo.js') },
+];
+
+// 1 dic 2026: de 12 puertas a 10 y en tres grupos con título. «Por recibir» ya no repite su tarjeta en el menú: su puerta es la tarjeta «Líneas por recibir» de arriba
+// (soloHoy; ctx.abrir('recibir') sigue funcionando para Contable y para las demás pantallas que lo piden).
+const GRUPOS_MENU = [
+  { t: 'Ver lo que hay', ids: ['existencias', 'bodega'] },
+  { t: 'Cambiar lo que hay', ids: ['mover', 'salidas', 'conteo'] },
+  { t: 'Revisar', ids: ['historial', 'notas', 'catalogo'] },
 ];
 
 export default {
@@ -97,9 +105,12 @@ export default {
       (a.conteos_abiertos || []).forEach((c) => extras.push(h('button.btn.inv-hoy-extra', { type: 'button', onclick: () => abrirSeccion('conteo', { conteo: c.id }) }, 'Conteo abierto en ' + c.ubicacion + (c.iniciado_por_nombre ? ' (lo empezó ' + c.iniciado_por_nombre + ')' : ''))));
 
       if (!partes || !partes.rejilla.isConnected) {
-        const secciones = SECCIONES.filter((s) => !s.soloAdmin || ctx.esAdmin);
-        const menu = h('div.inv-menu', secciones.map((s) => h('button.inv-sec', { type: 'button', 'data-sec': s.id, onclick: () => abrirSeccion(s.id) },
-          h('span.inv-sec-tit', s.titulo), h('span.inv-sec-desc', s.desc), s.soloAdmin ? h('span.inv-sec-solo', 'Solo administradores') : null)));
+        const secciones = SECCIONES.filter((s) => (!s.soloAdmin || ctx.esAdmin) && !s.soloHoy);
+        const tarjetaSec = (s) => h('button.inv-sec', { type: 'button', 'data-sec': s.id, onclick: () => abrirSeccion(s.id) },
+          h('span.inv-sec-tit', s.titulo), h('span.inv-sec-desc', s.desc), s.soloAdmin ? h('span.inv-sec-solo', 'Solo administradores') : null);
+        const usadas = new Set(GRUPOS_MENU.flatMap((g) => g.ids));
+        const grupos = GRUPOS_MENU.map((g, i) => ({ t: g.t, ss: [...g.ids.map((id) => secciones.find((s) => s.id === id)).filter(Boolean), ...(i === GRUPOS_MENU.length - 1 ? secciones.filter((s) => !usadas.has(s.id)) : [])] })).filter((g) => g.ss.length);
+        const menu = h('div.inv-menu.agrupado', grupos.map((g, i) => h('div.inv-menu-grupo', { role: 'group', 'aria-labelledby': 'inv-mg-' + i }, h('h3.inv-menu-tit#inv-mg-' + i, g.t), g.ss.map(tarjetaSec))));
         partes = { hoyTit: h('h2#inv-hoy-tit'), rejilla: h('div.inv-hoy-rejilla'), extras: h('div.inv-hoy-extras'), valor: h('div.inv-valor-caja') };
         poner(cuerpo,
           h('section.inv-hoy', { 'aria-labelledby': 'inv-hoy-tit' },
