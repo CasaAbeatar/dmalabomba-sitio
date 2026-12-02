@@ -265,10 +265,11 @@ body:has(.modal-fondo) #toasts{bottom:6.2rem}
   .cabecera[data-vista=sub] .cab-usuario{justify-self:end}
   .cabecera[data-vista=sub] .btn.cab-anular{justify-self:end}
   .cab-titulo{font-size:1.4rem}
-  .cabecera[data-vista=facturar] .cab-fila{grid-template-columns:auto minmax(0,1fr) auto auto;grid-template-areas:'volver titulo anular menu';padding:.3rem .5rem;gap:.25rem}
-  .cabecera[data-vista=facturar] .cab-titulo{font-size:.98rem;text-align:center}
-  /* «Anular y reimprimir» se parte en dos renglones para que el título «Facturación» se lea completo */
-  .cabecera[data-vista=facturar] .btn.cab-anular{white-space:normal;line-height:1.1;width:5.9rem;padding-inline:.3rem}
+  /* Facturación en celular: tres botones en una sola fila (Volver al inicio, Anular factura, Menú). El título «Facturación» se cortaba («Factur…») y la pantalla ya
+     se reconoce por la caja misma: queda solo para lectores de pantalla */
+  .cabecera[data-vista=facturar] .cab-fila{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:'volver anular menu';padding:.3rem .5rem;gap:.25rem}
+  .cabecera[data-vista=facturar] .cab-titulo{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .cabecera[data-vista=facturar] .btn.cab-anular{justify-self:end;white-space:nowrap;padding-inline:.5rem}
   .cabecera[data-vista=facturar] .btn{padding-inline:.5rem;font-size:.92rem}
   .alerta-in{padding:.4rem .7rem;gap:.5rem}
   /* El aviso rojo de Hacienda en el celular se lee completo: el título se acomoda en dos o tres renglones (antes la regla de pantalla baja lo cortaba con «…») y el botón sigue a su lado */

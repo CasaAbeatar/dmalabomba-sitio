@@ -15,7 +15,7 @@ import { flotanteSinpe } from './sinpe_flotante.js';
 import { TARIFAS_IVA, tarifaDeLinea, desgloseIva, tarifaHabitual } from './iva.js';
 import { infoActividad, textoActividad } from './actividades.js';
 import { ordenarMenu } from './orden_menu.js';
-import { h, money, money0, num, leerNumero, toast, modal, pedir, confirmar, conBoton, esqueleto, bloqueError, nombreLocal, textoDeError, TIPOS_SERVICIO, TIPOS_DOC, TIPOS_ID, MEDIOS, describirEstado, traducirHacienda, numeroDoc, nombrePropio } from './util.js';
+import { h, money, money0, alinearColones, num, leerNumero, toast, modal, pedir, confirmar, conBoton, esqueleto, bloqueError, nombreLocal, textoDeError, TIPOS_SERVICIO, TIPOS_DOC, TIPOS_ID, MEDIOS, describirEstado, traducirHacienda, numeroDoc, nombrePropio } from './util.js';
 
 const CSS_URL = new URL('../css/caja.css', import.meta.url).href;
 function cargarCss() {
@@ -241,6 +241,7 @@ export default {
     let zonaCambioEn = 0; // cuándo se movió lo que hay bajo el dedo (panel de opciones, cajón)
     const recienMovida = () => performance.now() - zonaCambioEn < 450; // un segundo toque casi simultáneo no agrega nada
     let roCajones = null; // observador del tamaño de la tira de cajones (se desconecta al salir)
+    let totalesAlineados = new Map(); // total de cada línea ya con el ₡ alineado (se calcula al pintar la cuenta)
     let zonaEfectivo = null; // las cajitas de entrada y salida de efectivo (arriba a la derecha); se actualizan solas, sin tocar la cuenta
     let buscador = null, asideCuenta = null, barraCuentas = null, gridProd = null, tabsCajon = null, panelOpc = null, medioCat = null, barraMovil = null, cajaEl = null, buscadorWrap = null;
     const tarjetas = new Map(); // producto_id -> badge (productos que se cobran con un toque)
@@ -687,8 +688,8 @@ export default {
       const envoltura = h('div.cuentas-envoltura', lista);
       // Los ajustes de la impresora ya no están aquí: viven en Administración, Configuración
       barraCuentas.replaceChildren(envoltura,
-        h('button.btn.btn-efectivo', { type: 'button', onclick: seguro(abrirEfectivo) }, 'Efectivo'),
-        // Orden de Emil (6 nov 2026): a la derecha de Efectivo, un botón ámbar «Cuenta nueva» para abrir cuentas nuevas
+        h('button.btn.btn-efectivo', { type: 'button', 'aria-label': 'Entradas y salidas de efectivo', onclick: seguro(abrirEfectivo) }, 'Entradas y salidas'),
+        // Orden de Emil (6 nov 2026): a la derecha de «Entradas y salidas» (antes «Efectivo», que se confundía con la forma de pago), un botón ámbar «Cuenta nueva» para abrir cuentas nuevas
         h('button.btn.ambar.btn-cuenta-nueva', { type: 'button', onclick: seguro(nuevaCuenta) }, 'Cuenta nueva'));
     }
 
@@ -1013,6 +1014,12 @@ export default {
         h('div.desc-ctl', inp, ok, aplicado ? h('button.btn.desc-quitar', { type: 'button', 'aria-label': 'Quitar el descuento de ' + l.descripcion, onclick: () => quitarDescuento(l) }, 'Quitar') : null),
         prev, err);
     }
+    // El total de cada línea va con el ₡ en una sola columna: todas con o sin decimales (si alguna lleva céntimos, todas), rellenadas al mismo ancho
+    function alinearTotales(lineas) {
+      const enteras = lineas.every((l) => Number.isInteger(Math.round(Number(l.total_linea) * 100) / 100));
+      const t = alinearColones(lineas.map((l) => (enteras ? money0(l.total_linea) : money(l.total_linea))));
+      totalesAlineados = new Map(lineas.map((l, i) => [l.id, t[i]]));
+    }
     function filaLinea(l) {
       const prod = prodPorId.get(l.producto_id);
       const editada = !!prod && !prod.precio_abierto && cents(l.precio_final) !== cents(prod.precio_final);
@@ -1063,7 +1070,7 @@ export default {
       const quitar = h('button.linea-x', { type: 'button', 'aria-label': 'Quitar ' + l.descripcion + ' de la cuenta', title: 'Quitar de la cuenta', onclick: () => accion(async () => { cur = await api.lineaQuitar(l.id); lineasAbiertas.delete(l.id); repintar(); toast('Quitado: ' + l.descripcion); }) }, '×');
       return h('div.linea' + (editada ? '.editada' : '') + (desc ? '.con-descuento' : '') + (detalleCambiado || tarifaCambiada ? '.personalizada' : '') + (abierta ? '.abierta' : ''), { 'data-linea': l.id },
         nombreBtn, qty, precio,
-        desc ? h('div.linea-total.con-desc', h('s.bruto', { title: 'Precio sin descuento' }, money(brutoLinea(l)).replace(/,00$/, '')), h('span.neto', money(l.total_linea).replace(/,00$/, ''))) : h('div.linea-total', money(l.total_linea).replace(/,00$/, '')),
+        desc ? h('div.linea-total.con-desc', h('s.bruto', { title: 'Precio sin descuento' }, money(brutoLinea(l)).replace(/,00$/, '')), h('span.neto', totalesAlineados.get(l.id) ?? money(l.total_linea))) : h('div.linea-total', totalesAlineados.get(l.id) ?? money(l.total_linea)),
         quitar,
         marcas.length ? h('div.linea-sub', marcas) : null,
         abierta ? h('div.linea-pie',
@@ -1155,8 +1162,10 @@ export default {
       }
       const rot = tasas.size === 1 ? 'IVA ' + String([...tasas][0]).replace('.', ',') + ' %' : 'IVA';
       const rebajado = cur.lineas.reduce((a, l) => a + (descDe(l) ? Math.max(0, brutoLinea(l) - Number(l.total_linea)) : 0), 0);
-      return h('div.desglose', rebajado > 0 ? h('div.desg-desc', h('span', 'Descuentos ya restados'), h('span', '− ' + money(r2(rebajado)))) : null,
-        h('div', h('span', 'Neto sin IVA'), h('span', money(r2(neto)))), h('div', h('span', rot), h('span', money(r2(iva)))));
+      const col = alinearColones([...(rebajado > 0 ? ['\u2212' + money(r2(rebajado))] : []), money(r2(neto)), money(r2(iva))]); // el ₡ de las tres cifras en la misma columna
+      const [cDesc, cNeto, cIva] = rebajado > 0 ? col : [null, ...col];
+      return h('div.desglose', rebajado > 0 ? h('div.desg-desc', h('span', 'Descuentos ya restados'), h('span', cDesc)) : null,
+        h('div', h('span', 'Neto sin IVA'), h('span', cNeto)), h('div', h('span', rot), h('span', cIva)));
     }
 
     // Entradas y salidas de efectivo: un botón siempre a la vista; las cajas se abren en una ventana y no ocupan lugar junto a la cuenta
@@ -1198,7 +1207,7 @@ export default {
         : null;
       // El cliente y su aviso de tarifa van dentro de la parte que se desliza: así nunca le quitan lugar a las líneas
       const lineas = h('div.cuenta-lineas', panelCliente(),
-        h('div.cuenta-items', cur.lineas.length ? [h('div.lineas-cab', { 'aria-hidden': 'true' }, h('span', 'Producto'), h('span', 'Cant.'), h('span', 'Precio'), h('span', 'Total'), h('span')), ...cur.lineas.map(filaLinea)] : h('div.vacio', { style: 'margin:.8rem 0' }, 'La cuenta está vacía. Toque un producto o búsquelo arriba.')));
+        h('div.cuenta-items', cur.lineas.length ? [h('div.lineas-cab', { 'aria-hidden': 'true' }, h('span', 'Producto'), h('span', 'Cant.'), h('span', 'Precio'), h('span', 'Total'), h('span')), ...(alinearTotales(cur.lineas), cur.lineas.map(filaLinea))] : h('div.vacio', { style: 'margin:.8rem 0' }, 'La cuenta está vacía. Toque un producto o búsquelo arriba.')));
       asideCuenta.replaceChildren(
         h('div.cuenta-cab',
           h('div', h('h2', v.tipo_servicio === 'buffet' && v.referencia ? v.referencia : (TIPOS_SERVICIO[v.tipo_servicio] || v.tipo_servicio) + ' ' + numCuenta(v.numero)), h('div.sub', (v.tipo_servicio === 'buffet' && v.referencia ? [numCuenta(v.numero), v.telefono].filter(Boolean).join(' · ') : detalle) || (v.tipo_servicio === 'buffet' ? 'Cuenta nueva' : 'Falta el nombre'))),
@@ -1916,8 +1925,9 @@ export default {
       const recibido = pagos.filter((p) => p.medio === 'efectivo' && p.recibido != null).reduce((t, p) => t + Number(p.recibido), 0);
       const vuelto = comp.vuelto != null && Number.isFinite(Number(comp.vuelto)) ? Number(comp.vuelto) : vueltoLocal;
       const pagosEl = pagos.length ? h('div.exito-pagos', { 'aria-label': 'Cómo pagó el cliente', role: 'group' },
-        pagos.map((p) => h('div.ex-fila', h('span', MEDIOS[p.medio] || p.medio), h('b', money(p.monto)))),
-        recibido > 0 ? h('div.ex-fila.recibido', h('span', 'Efectivo que entregó el cliente'), h('b', money(recibido))) : null) : null;
+        (() => { const col = alinearColones([...pagos.map((p) => money(p.monto)), ...(recibido > 0 ? [money(recibido)] : [])]); return [
+          ...pagos.map((p, i) => h('div.ex-fila', h('span', MEDIOS[p.medio] || p.medio), h('b', col[i]))),
+          recibido > 0 ? h('div.ex-fila.recibido', h('span', 'Efectivo que entregó el cliente'), h('b', col[pagos.length])) : null]; })()) : null;
       let cerrarM;
       const fmtPrincipal = aj.formato === 'carta' ? 'carta' : 'tiquete';
       const nombrePrincipal = fmtPrincipal === 'carta' ? 'hoja carta o PDF' : 'en rollo de ' + aj.papel + ' mm';
