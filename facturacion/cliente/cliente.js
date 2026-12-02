@@ -30,9 +30,16 @@ const nf0 = new Intl.NumberFormat('es-CR', { minimumFractionDigits: 0, maximumFr
 const nf2 = new Intl.NumberFormat('es-CR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const nfc = new Intl.NumberFormat('es-CR', { maximumFractionDigits: 3 });
 const colones = (n) => { const v = Math.round((Number(n) || 0) * 100) / 100; return '₡' + (Number.isInteger(v) ? nf0 : nf2).format(v); };
+// Partes del monto: el ₡ va en su propia columna y las cifras se alinean por posición (unidades bajo unidades). Si algún monto del grupo lleva céntimos, todos los del grupo muestran dos decimales.
+const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const conCentimos = (valores) => valores.some((n) => !Number.isInteger(r2(n)));
+const numero = (n, dec) => { const v = r2(n); return (dec ? nf2 : (Number.isInteger(v) ? nf0 : nf2)).format(v); };
+const celdaMonto = (sim, num, clase) => { const a = document.createElement('span'); a.className = 'cu-sim' + (clase ? ' ' + clase : ''); a.textContent = sim; const b = document.createElement('span'); b.className = 'cu-num monto' + (clase ? ' ' + clase : ''); b.textContent = num; return [a, b]; };
 const esNum = (x) => typeof x === 'number' && Number.isFinite(x);
 
 const EMPRESAS = { soda: 'Soda La Bomba', pollos: 'Pollos La Bomba' };
+// Soda: placa roja con logo ámbar; Pollos: placa ámbar con logo rojo (identidad de cada negocio)
+const LOGOS = { soda: 'logo-soda-ambar.svg', pollos: 'logo-pollos.svg' };
 const MEDIOS = { efectivo: 'Pago en efectivo', tarjeta: 'Pago con tarjeta', sinpe: 'Pago con SINPE Móvil', mixto: 'Pago combinado' };
 
 /* ---------- Datos del cliente (solo en memoria: nunca a localStorage, Cache Storage, IndexedDB ni consola) ---------- */
@@ -202,24 +209,28 @@ function ajustarTotalCuenta() {
 const vaciar = (el) => { while (el.firstChild) el.removeChild(el.firstChild); };
 function texto(id, t) { const e = $(id); if (e.textContent !== t) e.textContent = t; return e; }
 
+let acomodarCuenta = null;
 function pintarCuenta(s) {
   texto('cu-emp', EMPRESAS[s.empresa] || '');
+  const logo = $('cu-logo'), lg = LOGOS[s.empresa] || '';
+  if (lg) { const u = new URL('../img/' + lg, location.href).href; if (logo.src !== u) logo.src = u; logo.hidden = false; } else { logo.hidden = true; }
   cliente = s.cliente; pintarCliente($('cu-cli'), 'completo'); vaciarOtros('cuenta');
   const lista = $('cu-lista');
   vaciar(lista);
+  const dec = conCentimos(s.lineas.map((l) => l.total));
   const filas = s.lineas.map((l) => {
     const f = document.createElement('div'); f.className = 'cu-fila';
     const c = document.createElement('span'); c.className = 'cu-cant'; c.textContent = nfc.format(l.cant) + ' ×';
     const n = document.createElement('span'); n.className = 'cu-nombre'; n.textContent = l.nombre;
     if (l.desc_pct > 0) { const d = document.createElement('span'); d.className = 'cu-desc'; d.textContent = 'Descuento ' + nfc.format(l.desc_pct) + ' %'; n.append(d); }
-    const t = document.createElement('span'); t.className = 'cu-imp monto'; t.textContent = colones(l.total);
-    f.append(c, n, t); return f;
+    f.append(c, n, ...celdaMonto('₡', numero(l.total, dec))); return f;
   });
   // Pie: subtotal, descuento, IVA y total
   const sub = $('cu-sub'); vaciar(sub);
-  const par = (rot, val, clase) => { const dt = document.createElement('dt'); dt.textContent = rot; const dd = document.createElement('dd'); dd.className = 'monto'; dd.textContent = val; if (clase) { dt.className = clase; dd.className += ' ' + clase; } sub.append(dt, dd); };
-  if (s.descuento > 0) { par('Subtotal', colones(s.subtotal)); par('Descuento', '−' + colones(s.descuento), 'neg'); }
-  if (s.iva > 0) par('IVA incluido', colones(s.iva));
+  const decPie = conCentimos([s.descuento > 0 ? s.subtotal : 0, s.descuento > 0 ? s.descuento : 0, s.iva > 0 ? s.iva : 0]);
+  const par = (rot, num, clase) => { const dt = document.createElement('dt'); dt.textContent = rot; if (clase) dt.className = clase; sub.append(dt, ...celdaMonto('₡', num, clase)); };
+  if (s.descuento > 0) { par('Subtotal', numero(s.subtotal, decPie)); par('Descuento', '−' + numero(s.descuento, decPie), 'neg'); }
+  if (s.iva > 0) par('IVA incluido', numero(s.iva, decPie));
   texto('cu-total', colones(s.total));
   // Cabida: baja el tamaño en pasos; si aún así no cabe, las líneas más viejas se resumen en una sola
   lista.dataset.n = '0';
@@ -231,21 +242,26 @@ function pintarCuenta(s) {
     const n = document.createElement('span'); n.className = 'cu-nombre';
     const suma = s.lineas.slice(0, k).reduce((a, l) => a + (l.desc_pct > 0 ? l.total * (1 - l.desc_pct / 100) : l.total), 0);
     n.textContent = (k === 1 ? '1 producto anterior' : k + ' productos anteriores');
-    const t = document.createElement('span'); t.className = 'cu-imp monto'; t.textContent = colones(suma);
-    f.append(c, n, t); return f;
+    f.append(c, n, ...celdaMonto('₡', numero(suma, dec))); return f;
   };
   const cabe = () => lista.scrollHeight <= lista.clientHeight + 1;
-  poner();
-  // con muchas líneas se salta directo al tamaño más chico (menos pasadas de medición)
-  for (let nivel = filas.length > 10 ? 3 : 0; nivel <= 3 && !cabe(); nivel++) { lista.dataset.n = String(nivel); poner(); }
-  if (!cabe()) {
-    // búsqueda binaria de cuántas líneas viejas se resumen (pocas pasadas de medición en equipos modestos)
-    let lo = 1, hi = filas.length - 1;
-    while (lo < hi) { const mid = (lo + hi) >> 1; ocultas = mid; poner(); if (cabe()) hi = mid; else lo = mid + 1; }
-    ocultas = Math.max(1, Math.min(filas.length - 1, lo)); poner();
-  }
-  // el resumen reemplaza una fila: si por él aún no cabe, se oculta una más
-  ajustarTotalCuenta();
+  const acomodar = () => {
+    lista.dataset.n = '0'; ocultas = 0; poner();
+    ajustarTotalCuenta(); // el pie (total y subtotales) define cuánto espacio queda a la lista: se fija antes de medir
+    // con muchas líneas se salta directo al tamaño más chico (menos pasadas de medición)
+    for (let nivel = filas.length > 10 ? 3 : 0; nivel <= 3 && !cabe(); nivel++) { lista.dataset.n = String(nivel); poner(); }
+    if (!cabe()) {
+      // búsqueda binaria de cuántas líneas viejas se resumen (pocas pasadas de medición en equipos modestos)
+      let lo = 1, hi = filas.length - 1;
+      while (lo < hi) { const mid = (lo + hi) >> 1; ocultas = mid; poner(); if (cabe()) hi = mid; else lo = mid + 1; }
+      ocultas = Math.max(1, Math.min(filas.length - 1, lo)); poner();
+    }
+    ajustarTotalCuenta();
+    // el resumen reemplaza una fila y el total puede cambiar de tamaño: si aún no cabe, se oculta una más
+    for (let k = 0; k < 3 && !cabe() && ocultas < filas.length - 1; k++) { ocultas = Math.max(1, ocultas + 1); poner(); }
+  };
+  acomodar();
+  acomodarCuenta = acomodar; // se repite si cambian las letras cargadas o el tamaño de la ventana
 }
 
 // «Pago recibido ₡X» con el nombre de quien pagó por SINPE Móvil (Emil, 27 nov 2026). Solo llega cuando la cajera ligó ese SINPE a esta venta.
@@ -520,8 +536,8 @@ try {
   });
 } catch { /* sin mouse */ }
 addEventListener('dragstart', (e) => e.preventDefault());
-addEventListener('resize', () => { if (cliente) { repintarCliente(); } if (vista === 'cuenta') ajustarTotalCuenta(); });
-try { document.fonts && document.fonts.addEventListener && document.fonts.addEventListener('loadingdone', () => { if (cliente) repintarCliente(); }); document.fonts && document.fonts.load && document.fonts.load('700 1em "Atkinson Hyperlegible"').catch(() => {}); } catch { /* nada */ }
+addEventListener('resize', () => { if (cliente) { repintarCliente(); } if (vista === 'cuenta') { if (acomodarCuenta) acomodarCuenta(); else ajustarTotalCuenta(); } });
+try { document.fonts && document.fonts.addEventListener && document.fonts.addEventListener('loadingdone', () => { if (cliente) repintarCliente(); if (vista === 'cuenta' && acomodarCuenta) acomodarCuenta(); }); document.fonts && document.fonts.load && document.fonts.load('700 1em "Atkinson Hyperlegible"').catch(() => {}); } catch { /* nada */ }
 const inicio = Date.now();
 setInterval(() => { if (!modoDemo && vista === 'espera' && Date.now() - inicio > RECARGA_MS) location.reload(); }, 60000);
 

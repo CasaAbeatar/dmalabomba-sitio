@@ -24,12 +24,14 @@
    Cédula en placa blanca con filete rojo y letra roja oscura; correo en negro con filete rojo. */
 body[data-tema=soda]{--fondo:#fbf7ef;--papel:#fbf7ef;--tinta:#171212;--tinta2:#5a4a44;--linea:#e6d8c8;--linea2:#b81622;--emp:#b81622;
   --rojo:#b81622;--verde:#8c0e19;--verde-suave:#fff;--vuelto-r:#b81622;--total:#b81622;
-  --ced-bg:#fff;--ced-fg:#8c0e19;--ced-bd:#b81622;--cor-bg:transparent;--cor-fg:#171212;--cor-bd:#b81622}
+  --ced-bg:#fff;--ced-fg:#8c0e19;--ced-bd:#b81622;--cor-bg:transparent;--cor-fg:#171212;--cor-bd:#b81622;
+  --marca-bg:#b81622;--marca-fg:#f3a62c}
 /* Tema Pollos La Bomba y Papea (polloslabomba.com: ámbar #F3A62C, negro #171212, rojo #B81622): base crema con un toque de ámbar, filetes ámbar, título y total en negro.
-   Cédula en placa negra con letra ámbar; correo en negro con filete ámbar. El rojo queda para los descuentos. */
-body[data-tema=pollos]{--fondo:#fff5de;--papel:#fff5de;--tinta:#171212;--tinta2:#5a4528;--linea:#f1deb2;--linea2:#f3a62c;--emp:#171212;
-  --rojo:#b81622;--verde:#171212;--verde-suave:#ffe7b3;--vuelto-r:#171212;--total:#171212;
-  --ced-bg:#171212;--ced-fg:#f3a62c;--ced-bd:#171212;--cor-bg:transparent;--cor-fg:#171212;--cor-bd:#f3a62c}
+   1 dic 2026: ámbar con rojo (identidad de Pollos) y sin masas negras: título y total en rojo, cédula en placa ámbar suave con letra roja oscura (contraste 7,9:1), correo en tinta con filete ámbar. */
+body[data-tema=pollos]{--fondo:#fff5de;--papel:#fff5de;--tinta:#171212;--tinta2:#5a4528;--linea:#f1deb2;--linea2:#f3a62c;--emp:#b81622;
+  --rojo:#b81622;--verde:#8c0e19;--verde-suave:#ffe7b3;--vuelto-r:#8c0e19;--total:#b81622;
+  --ced-bg:#ffe7b3;--ced-fg:#8c0e19;--ced-bd:#f3a62c;--cor-bg:transparent;--cor-fg:#171212;--cor-bd:#f3a62c;
+  --marca-bg:#f3a62c;--marca-fg:#b81622}
 *{box-sizing:border-box;cursor:none!important;-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
 html{-webkit-text-size-adjust:100%;font-size:min(.5208333vw,.9259259vh);overflow:hidden;background:var(--fondo)}
 @media(orientation:portrait){html{-webkit-text-size-adjust:100%;font-size:min(.9259259vw,.5208333vh)}}
@@ -54,29 +56,42 @@ body[data-vista=cuenta] #v-cuenta,body[data-vista=pago] #v-pago,body[data-vista=
 @media(orientation:portrait){#v-cuenta{right:0;bottom:33.3333%;padding:5rem 6rem 4rem}}
 .cu-cab{display:flex;align-items:baseline;justify-content:space-between;gap:3rem;padding-bottom:1.4rem;border-bottom:var(--fino) solid var(--linea2)}
 .cu-tit{font-size:2.4rem;letter-spacing:.22em;text-transform:uppercase;color:var(--tinta2)}
+.cu-marca{display:inline-flex;align-items:center;gap:1.2rem;min-width:0}
 .cu-emp{font-size:2.8rem;font-weight:800;letter-spacing:.02em;color:var(--emp)}
-.cu-lista{flex:1 1 auto;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-start;padding-top:.8rem;--fl:3.6rem;--hl:5.6rem}
+.cu-logo{height:4.4rem;width:auto;display:block;flex:0 0 auto}
+.cu-logo[hidden]{display:none}
+/* Placa de la empresa: Soda roja con logo ámbar, Pollos ámbar con logo rojo. Texto grande en negrita (3,24:1 permitido solo para letras grandes). Sin empresa: solo texto */
+body[data-tema=soda] .cu-marca,body[data-tema=pollos] .cu-marca{background:var(--marca-bg);padding:.6rem 2.2rem .6rem 1.6rem;border-radius:99rem}
+body[data-tema=soda] .cu-emp,body[data-tema=pollos] .cu-emp{color:var(--marca-fg)}
+body[data-tema=soda] .cu-logo,body[data-tema=pollos] .cu-logo{height:3.8rem}
+/* Lista en rejilla de 4 columnas (cantidad, nombre, ₡, cifra): el ₡ queda siempre en la misma columna y las cifras alineadas por posición */
+.cu-lista{flex:1 1 auto;min-height:0;overflow:hidden;display:grid;grid-template-columns:minmax(7rem,auto) minmax(0,1fr) auto auto;align-content:start;column-gap:0;padding-top:.8rem;--fl:3.6rem;--hl:5.6rem}
 .cu-lista[data-n="1"]{--fl:3.4rem;--hl:5.2rem}
 .cu-lista[data-n="2"]{--fl:3.2rem;--hl:5rem}
 .cu-lista[data-n="3"]{--fl:3rem;--hl:4.6rem}
-.cu-fila{display:grid;grid-template-columns:minmax(7rem,auto) minmax(0,1fr) auto;align-items:center;column-gap:1.6rem;min-height:var(--hl);font-size:var(--fl);border-bottom:var(--fino) solid var(--linea);flex:0 0 auto}
+.cu-fila{display:grid;grid-column:1/-1;grid-template-columns:minmax(7rem,auto) minmax(0,1fr) auto auto;align-items:center;column-gap:0;min-height:var(--hl);font-size:var(--fl);border-bottom:var(--fino) solid var(--linea)}
+@supports (grid-template-columns:subgrid){.cu-fila{grid-template-columns:subgrid}}
+.cu-cant{padding-right:1.6rem}
+.cu-nombre{padding-right:2rem}
+.cu-sim{padding-right:.5rem;text-align:left}
+.cu-num{text-align:right}
 .cu-cant{color:var(--tinta2);text-align:right;font-variant-numeric:tabular-nums}
 .cu-nombre{min-width:0;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.15;overflow-wrap:anywhere}
 .cu-lista:not([data-n="0"]) .cu-nombre{-webkit-line-clamp:1}
 .cu-desc{display:block;font-size:.62em;font-weight:800;color:var(--rojo);margin-top:.15em;line-height:1.1}
-.cu-imp{text-align:right}
 .cu-previas{color:var(--tinta2);font-style:normal}
 .cu-previas .cu-nombre{-webkit-line-clamp:1}
 .cu-pie{padding-top:2.4rem;border-top:var(--fino) solid var(--linea2);display:flex;align-items:flex-end;justify-content:space-between;gap:4rem}
-.cu-sub{display:grid;grid-template-columns:auto auto;column-gap:2rem;row-gap:.5rem;font-size:2.4rem;color:var(--tinta2);align-self:flex-end;padding-bottom:1.4rem}
-.cu-sub dd{text-align:right}
-.cu-sub .neg dd,.cu-sub .neg dt{color:var(--rojo)}
+.cu-sub{display:grid;grid-template-columns:auto auto auto;column-gap:0;row-gap:.5rem;font-size:2.4rem;color:var(--tinta2);align-self:flex-end;padding-bottom:1.4rem}
+.cu-sub dt{padding-right:2rem}
+.cu-sub .cu-sim{padding-right:.4rem}
+.cu-sub .neg{color:var(--rojo)}
 .cu-total{display:flex;flex-direction:column;align-items:flex-end;min-width:0}
 .cu-total-r{font-size:2.6rem;letter-spacing:.3em;text-transform:uppercase;color:var(--tinta2);margin-bottom:-.4rem;padding-left:.3em}
 .cu-total .monto{font-size:calc(9.6rem*var(--ajuste));line-height:1.05;color:var(--total)}
 @media(orientation:portrait){
   .cu-pie{flex-direction:column;align-items:stretch;gap:1.6rem}
-  .cu-sub{align-self:stretch;grid-template-columns:1fr auto;padding-bottom:0}
+  .cu-sub{align-self:stretch;grid-template-columns:1fr auto auto;padding-bottom:0}
   .cu-total{align-items:flex-end}
   .cu-total .monto{font-size:calc(12.5rem*var(--ajuste))}
 }
