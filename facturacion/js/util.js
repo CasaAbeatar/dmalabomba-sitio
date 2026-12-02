@@ -62,6 +62,21 @@ const nf0 = new Intl.NumberFormat('es-CR', { minimumFractionDigits: 0, maximumFr
 const enColones = (f, n) => { const v = Number(n) || 0, t = f.format(Math.abs(v)); return (v < 0 && /[1-9]/.test(t) ? '-' : '') + '₡' + t; };
 export const money = (n) => enColones(nf, n);
 export const money0 = (n) => enColones(nf0, n);
+// Columna de montos alineada (decisión de Emil, 18 nov 2026: el ₡ siempre en la misma columna y las cifras por posición).
+// Recibe textos ya formateados con ₡ (con o sin signo delante) y los deja del mismo ancho: rellena entre el ₡ y la cifra con espacio de cifra (U+2007,
+// del ancho de un dígito) y, donde el modelo lleva separador de miles, con ese mismo separador. Con letra de cifras tabulares (tabular-nums) y alineado a la derecha,
+// el ₡ cae en una sola columna. Si algún texto no lleva ₡ se devuelve todo igual. No cambia el valor: solo agrega espacios.
+export function alinearColones(textos) {
+  const partes = textos.map((t) => { const i = String(t).indexOf('₡'); return i < 0 ? null : { pre: t.slice(0, i), num: t.slice(i + 1) }; });
+  if (!partes.length || partes.some((x) => !x)) return textos;
+  const plantilla = partes.reduce((a, x) => (x.num.length > a.length ? x.num : a), '');
+  const hayPre = partes.some((x) => x.pre);
+  return partes.map((x) => {
+    let relleno = '';
+    for (let k = 0; k < plantilla.length - x.num.length; k++) relleno += /\d/.test(plantilla[k]) ? '\u2007' : plantilla[k];
+    return (x.pre || (hayPre ? '\u2007' : '')) + '₡' + relleno + x.num;
+  });
+}
 export const num = (n, dec = 3) => new Intl.NumberFormat('es-CR', { maximumFractionDigits: dec }).format(Number(n) || 0);
 export const r2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 // Interpreta lo que escribe una persona: "1 500,50", "1.500", "1.500,25", "1500.5" -> número.
