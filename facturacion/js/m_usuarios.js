@@ -265,15 +265,15 @@ export default {
           campo('Nombre de la persona', nom, 'El usuario para entrar (' + u.usuario + ') no cambia.'),
           pin ? h('div.col', { style: 'gap:.3rem' }, campo('Clave (4 números)', pin, 'La persona entra con esta clave y no tiene que cambiarla. Usted la verá siempre en Usuarios.'),
             h('div.fila', h('button.btn', { type: 'button', onclick: () => { pin.value = pinAzar(); pin.focus(); } }, 'Poner una al azar'))) : null,
-          yo ? null : h('div.col', { style: 'gap:.3rem' }, h('span.etq', 'Tipo de usuario'),
-            h('div.mt-radios', h('label', rCaja, 'Caja'), h('label', rAdmin, 'Administrador')),
+          yo ? null : h('div.col', { style: 'gap:.3rem' }, h('span.etq', { id: 'etq-tipo-usuario' }, 'Tipo de usuario'),
+            h('div.mt-radios', { role: 'radiogroup', 'aria-labelledby': 'etq-tipo-usuario' }, h('label', rCaja, 'Caja'), h('label', rAdmin, 'Administrador')),
             h('small.tenue', 'Caja: factura, crea y edita clientes, anula y reimprime facturas, y abre y cierra la caja. Administrador: todo eso y además el resto del sistema.'), nota)),
-        botones: [{ texto: 'Cancelar', clase: 'suave', onclick: (c) => c() }, { texto: 'Guardar', clase: 'primario', onclick: async (c) => {
+        botones: [{ texto: 'Guardar', clase: 'primario', onclick: async (c) => {
           mostrar('');
           const nombre = nom.value.trim();
-          if (!nombre) return mostrar('Escriba un nombre.', nom);
+          if (!nombre && (u.nombre || '').trim()) return mostrar('Escriba un nombre.', nom);
           const cambios = [];
-          if (nombre !== (u.nombre || '').trim()) cambios.push([{ id: u.id, nombre }, 'Nombre guardado.']);
+          if (nombre && nombre !== (u.nombre || '').trim()) cambios.push([{ id: u.id, nombre }, 'Nombre guardado.']);
           if (pin && pin.value !== (u.clave || '')) {
             if (!/^\d{4}$/.test(pin.value)) return mostrar('La clave debe tener exactamente 4 números.', pin);
             cambios.push([{ id: u.id, pin: pin.value }, 'Clave guardada. Si esa persona tenía la sesión abierta, tendrá que entrar de nuevo.']);
@@ -285,11 +285,17 @@ export default {
           if (!cambios.length) return c();
           const b = m.el.querySelector('.modal-pie .primario');
           await conBoton(b, async () => {
-            try { for (const [datos, mensaje] of cambios) { await api.usuarioGuardar(datos); toast(mensaje); } c(); }
+            try {
+              for (const [datos] of cambios) await api.usuarioGuardar(datos);
+              toast(cambios.some(([d]) => d.pin) ? 'Cambios guardados. Si esa persona tenía la sesión abierta, tendrá que entrar de nuevo.' : 'Cambios guardados.');
+              c();
+            }
             finally { await cargar(); } // si un cambio falló a medias, la lista muestra lo que sí quedó guardado
           });
         } }],
       });
+      nom.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); m.el.querySelector('.modal-pie .primario')?.click(); } });
+      if (pin) pin.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); m.el.querySelector('.modal-pie .primario')?.click(); } });
       nom.focus(); nom.select();
     }
 

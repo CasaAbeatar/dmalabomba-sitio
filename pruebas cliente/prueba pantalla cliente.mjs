@@ -98,7 +98,18 @@ for (const [v, q, sel] of [['pago', 'medio=tarjeta', '#pg-total'], ['pagado', 'm
   const ok = await pg.evaluate((s) => { const e = document.querySelector(s); const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; }, sel);
   anotar(`vista ${v}: ${sel} visible`, ok && pg.errs.length === 0, pg.errs.join(';'));
   await pg.close(); }
+
+// 7) Revisión independiente 1-dic: placa legible en pantalla chica o vertical, pie sin letra diminuta, «Recibido» con el ₡ en su columna, resumen de previas con decimales parejos
+for (const [w, h, nom] of [[390, 844, 'celular'], [320, 568, 'celular chico'], [1080, 1920, 'vertical']]) for (const [emp, fgEsp] of [['soda', '#FFF5DE'], ['pollos', '#8C0E19']]) {
+  const pg = await ir(w, h, `demo=cuenta&empresa=${emp}&cliente=juridica&lineas=4`);
+  const r = await pg.evaluate(() => ({ fg: getComputedStyle(document.getElementById('cu-emp')).color, bg: getComputedStyle(document.querySelector('.cu-marca')).backgroundColor, sub: parseFloat(getComputedStyle(document.getElementById('cu-sub')).fontSize), desc: [...document.querySelectorAll('.cu-desc')].map((e) => parseFloat(getComputedStyle(e).fontSize)) }));
+  anotar(`${nom}/${emp}: texto de la placa con contraste de 4,5:1 o más (${contraste(r.fg, r.bg).toFixed(1)}:1)`, contraste(r.fg, r.bg) >= 4.5, JSON.stringify(r));
+  anotar(`${nom}/${emp}: pie y descuento de 12 px o más`, r.sub >= 11.99 && r.desc.every((x) => x >= 11.99), JSON.stringify(r));
+  await pg.close(); }
+{ const pg = await ir(1366, 768, 'demo=pagado&empresa=soda&medio=efectivo&cliente=fisica');
+  const r = await pg.evaluate(() => ({ sim: document.querySelectorAll('#pd-det .cu-sim').length, num: [...document.querySelectorAll('#pd-det .cu-num')].map((e) => e.textContent) }));
+  anotar('pagado: «Recibido» con ₡ en su propia columna y la cifra aparte', r.sim === 1 && r.num.length === 1 && /\d/.test(r.num[0]) && !/₡/.test(r.num[0]), JSON.stringify(r)); await pg.close(); }
 // el service worker guarda el logo nuevo
-{ const sw = fs.readFileSync('facturacion/cliente/sw.js', 'utf8'); anotar('sw.js: versión v9 y logo ámbar en la carcasa', /'v9'/.test(sw) && /logo-soda-ambar\.svg/.test(sw), ''); }
+{ const sw = fs.readFileSync('facturacion/cliente/sw.js', 'utf8'); anotar('sw.js: versión v10 y logo ámbar en la carcasa', /'v10'/.test(sw) && /logo-soda-ambar\.svg/.test(sw), ''); }
 await b.close(); srv.close();
 console.log(`\n${total - malas} ok / ${malas} fallas`); process.exit(malas ? 1 : 0);

@@ -589,9 +589,9 @@
 /* Diseño aprobado: línea negra fina sobre neto e IVA, «Cobrar» en negro y «Anular esta cuenta» como enlace */
 .cuenta-pie{border-top:0;padding-top:.2rem}
 .desglose{border-top:1.5px solid var(--tinta);padding-top:.35rem}
-.pie-cobro .btn-cobrar-aside{background:var(--tinta);border-color:var(--tinta);color:#fff;min-height:46px}
-.pie-cobro .btn-cobrar-aside:hover{background:#000;border-color:#000}
-.pie-cobro .btn-cobrar-aside[disabled]{background:var(--tinta);border-color:var(--tinta);opacity:.35}
+.pie-cobro .btn-cobrar-aside{background:var(--rojo);border-color:var(--rojo);color:#fff;min-height:46px}/* revisión 1-dic: «Cobrar» en el rojo de la empresa (sin negro pesado), igual que en el celular */
+.pie-cobro .btn-cobrar-aside:hover{background:var(--rojo-osc);border-color:var(--rojo-osc)}
+.pie-cobro .btn-cobrar-aside[disabled]{background:#ece6d9;border-color:var(--linea2);color:var(--tinta2)}
 .acciones-cuenta .btn.peligro{background:none;border:0;min-height:48px;color:var(--tinta2);text-decoration:underline;font-weight:500;font-size:.9rem}
 .acciones-cuenta .btn.peligro:hover{color:var(--rojo)}
 .pie-cobro .btn-cobrar-aside[disabled]{opacity:1;cursor:default}
@@ -722,3 +722,14 @@ body.fx-caja .sin-red-in{max-width:2200px}
 
 /* Celulares muy angostos: «Entradas y salidas» y «Cuenta nueva» caben en un solo renglón cada uno */
 @media(max-width:380px){.btn.btn-efectivo,.btn.btn-cuenta-nueva{font-size:.86rem;padding-inline:.35rem;white-space:nowrap}}
+
+/* Revisión independiente 1-dic 2026 */
+.btn.btn-efectivo{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;line-height:1.1}
+.btn-efectivo-sub{font-size:max(.8em,12px);font-weight:500}
+.barra-movil .btn.bm-ver{white-space:nowrap}
+@media(max-width:340px){
+  .lineas-cab{display:none}
+  .lineas-cab,.linea{grid-template-columns:minmax(0,1fr) 2.4rem 3.6rem 3.5rem 1.5rem;column-gap:.2rem}
+  .barra-movil .btn{font-size:.95rem;padding-inline:.4rem}
+  .barra-movil{gap:.4rem;padding-inline:.5rem}
+}

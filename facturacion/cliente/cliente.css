@@ -63,6 +63,11 @@ body[data-vista=cuenta] #v-cuenta,body[data-vista=pago] #v-pago,body[data-vista=
 /* Placa de la empresa: Soda roja con logo ámbar, Pollos ámbar con logo rojo. Texto grande en negrita (3,24:1 permitido solo para letras grandes). Sin empresa: solo texto */
 body[data-tema=soda] .cu-marca,body[data-tema=pollos] .cu-marca{background:var(--marca-bg);padding:.6rem 2.2rem .6rem 1.6rem;border-radius:99rem}
 body[data-tema=soda] .cu-emp,body[data-tema=pollos] .cu-emp{color:var(--marca-fg)}
+/* Pantalla vertical o chica: el texto de la placa baja de tamaño; para que se lea con 4,5:1 o más va crema sobre rojo (Soda) y rojo oscuro sobre ámbar (Pollos). El logo conserva los colores de marca */
+@media(max-width:600px),(orientation:portrait){
+  body[data-tema=soda] .cu-emp{color:#FFF5DE}
+  body[data-tema=pollos] .cu-emp{color:#8C0E19}
+}
 body[data-tema=soda] .cu-logo,body[data-tema=pollos] .cu-logo{height:3.8rem}
 /* Lista en rejilla de 4 columnas (cantidad, nombre, ₡, cifra): el ₡ queda siempre en la misma columna y las cifras alineadas por posición */
 .cu-lista{flex:1 1 auto;min-height:0;overflow:hidden;display:grid;grid-template-columns:minmax(7rem,auto) minmax(0,1fr) auto auto;align-content:start;column-gap:0;padding-top:.8rem;--fl:3.6rem;--hl:5.6rem}
@@ -78,11 +83,11 @@ body[data-tema=soda] .cu-logo,body[data-tema=pollos] .cu-logo{height:3.8rem}
 .cu-cant{color:var(--tinta2);text-align:right;font-variant-numeric:tabular-nums}
 .cu-nombre{min-width:0;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.15;overflow-wrap:anywhere}
 .cu-lista:not([data-n="0"]) .cu-nombre{-webkit-line-clamp:1}
-.cu-desc{display:block;font-size:.62em;font-weight:800;color:var(--rojo);margin-top:.15em;line-height:1.1}
+.cu-desc{display:block;font-size:max(.62em,12px);font-weight:800;color:var(--rojo);margin-top:.15em;line-height:1.1}
 .cu-previas{color:var(--tinta2);font-style:normal}
 .cu-previas .cu-nombre{-webkit-line-clamp:1}
 .cu-pie{padding-top:2.4rem;border-top:var(--fino) solid var(--linea2);display:flex;align-items:flex-end;justify-content:space-between;gap:4rem}
-.cu-sub{display:grid;grid-template-columns:auto auto auto;column-gap:0;row-gap:.5rem;font-size:2.4rem;color:var(--tinta2);align-self:flex-end;padding-bottom:1.4rem}
+.cu-sub{display:grid;grid-template-columns:auto auto auto;column-gap:0;row-gap:.5rem;font-size:max(2.4rem,12px);color:var(--tinta2);align-self:flex-end;padding-bottom:1.4rem}
 .cu-sub dt{padding-right:2rem}
 .cu-sub .cu-sim{padding-right:.4rem}
 .cu-sub .neg{color:var(--rojo)}
@@ -110,9 +115,11 @@ body[data-tema=soda] .cu-logo,body[data-tema=pollos] .cu-logo{height:3.8rem}
 .pd-rotulo{font-size:4rem;letter-spacing:.3em;text-transform:uppercase;color:var(--tinta2);padding-left:.3em}
 .pd-total{color:var(--total);font-size:calc(22rem*var(--ajuste));line-height:1.05;margin:1.6rem 0 2rem;max-width:100%}
 #v-pagado.sin-vuelto .pd-total{font-size:calc(30rem*var(--ajuste))}
-.pd-det{display:grid;grid-template-columns:auto auto;column-gap:5rem;row-gap:.6rem;font-size:3.6rem;color:var(--tinta2);margin-bottom:3rem}
+.pd-det{display:grid;grid-template-columns:auto auto auto;column-gap:0;row-gap:.6rem;font-size:max(3.6rem,12px);color:var(--tinta2);margin-bottom:3rem}
+.pd-det dt{padding-right:5rem;text-align:left}
+.pd-det .cu-sim{padding-right:.5rem;text-align:left}
 .pd-det:empty{display:none}
-.pd-det dd{text-align:right}
+.pd-det .cu-num{text-align:right}
 .pd-vuelto-r{font-size:5.2rem;letter-spacing:.3em;text-transform:uppercase;color:var(--vuelto-r);padding-left:.3em;margin-top:1rem}
 .pd-vuelto{font-size:calc(20rem*var(--ajuste));line-height:1.05;color:var(--verde);padding:2rem 6rem;border:var(--fino) solid var(--verde);background:var(--verde-suave);margin-top:1.6rem;max-width:100%}
 @media(orientation:portrait){

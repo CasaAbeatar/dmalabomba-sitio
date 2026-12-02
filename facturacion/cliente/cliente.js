@@ -217,7 +217,8 @@ function pintarCuenta(s) {
   cliente = s.cliente; pintarCliente($('cu-cli'), 'completo'); vaciarOtros('cuenta');
   const lista = $('cu-lista');
   vaciar(lista);
-  const dec = conCentimos(s.lineas.map((l) => l.total));
+  const netoLinea = (l) => (l.desc_pct > 0 ? l.total * (1 - l.desc_pct / 100) : l.total);
+  const dec = conCentimos(s.lineas.map((l) => l.total).concat(s.lineas.map(netoLinea)));
   const filas = s.lineas.map((l) => {
     const f = document.createElement('div'); f.className = 'cu-fila';
     const c = document.createElement('span'); c.className = 'cu-cant'; c.textContent = nfc.format(l.cant) + ' ×';
@@ -240,7 +241,7 @@ function pintarCuenta(s) {
     const f = document.createElement('div'); f.className = 'cu-fila cu-previas';
     const c = document.createElement('span'); c.className = 'cu-cant'; c.textContent = '';
     const n = document.createElement('span'); n.className = 'cu-nombre';
-    const suma = s.lineas.slice(0, k).reduce((a, l) => a + (l.desc_pct > 0 ? l.total * (1 - l.desc_pct / 100) : l.total), 0);
+    const suma = s.lineas.slice(0, k).reduce((a, l) => a + netoLinea(l), 0);
     n.textContent = (k === 1 ? '1 producto anterior' : k + ' productos anteriores');
     f.append(c, n, ...celdaMonto('₡', numero(suma, dec))); return f;
   };
@@ -288,8 +289,8 @@ function pintarPagado(s) {
   const t = texto('pd-total', colones(s.total));
   const psp = $('pd-sinpe'); psp.hidden = !s.sinpe; psp.textContent = s.sinpe ? (s.sinpe.nombre ? 'SINPE Móvil recibido de ' + s.sinpe.nombre : 'SINPE Móvil recibido') : '';
   const det = $('pd-det'); vaciar(det);
-  const par = (rot, val) => { const dt = document.createElement('dt'); dt.textContent = rot; const dd = document.createElement('dd'); dd.className = 'monto'; dd.textContent = val; det.append(dt, dd); };
-  if (esNum(s.recibido) && s.recibido > 0) par('Recibido', colones(s.recibido));
+  const par = (rot, val) => { const dt = document.createElement('dt'); dt.textContent = rot; const dd = document.createElement('dd'); dd.className = 'cu-texto'; dd.style.gridColumn = 'span 2'; dd.textContent = val; det.append(dt, dd); };
+  if (esNum(s.recibido) && s.recibido > 0) { const dt = document.createElement('dt'); dt.textContent = 'Recibido'; det.append(dt, ...celdaMonto('₡', numero(s.recibido, !Number.isInteger(r2(s.recibido))))); }
   else if (MEDIOS[s.medio]) par('Forma de pago', MEDIOS[s.medio].replace(/^Pago (en |con )?/, '').replace(/^./, (c) => c.toUpperCase()));
   const hayVuelto = esNum(s.vuelto) && s.vuelto > 0;
   $('v-pagado').classList.toggle('sin-vuelto', !hayVuelto);

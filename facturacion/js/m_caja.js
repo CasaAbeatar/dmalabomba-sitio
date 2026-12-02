@@ -688,7 +688,7 @@ export default {
       const envoltura = h('div.cuentas-envoltura', lista);
       // Los ajustes de la impresora ya no están aquí: viven en Administración, Configuración
       barraCuentas.replaceChildren(envoltura,
-        h('button.btn.btn-efectivo', { type: 'button', 'aria-label': 'Entradas y salidas de efectivo', onclick: seguro(abrirEfectivo) }, 'Entradas y salidas'),
+        h('button.btn.btn-efectivo', { type: 'button', 'aria-label': 'Entradas y salidas de efectivo', onclick: seguro(abrirEfectivo) }, h('span', 'Entradas y salidas'), h('span.btn-efectivo-sub', 'de efectivo')),
         // Orden de Emil (6 nov 2026): a la derecha de «Entradas y salidas» (antes «Efectivo», que se confundía con la forma de pago), un botón ámbar «Cuenta nueva» para abrir cuentas nuevas
         h('button.btn.ambar.btn-cuenta-nueva', { type: 'button', onclick: seguro(nuevaCuenta) }, 'Cuenta nueva'));
     }
@@ -1176,7 +1176,6 @@ export default {
         alGuardar: (v) => import('./imprimir_caja.js').then((m) => m.imprimirValeAuto(app.soc, { ...(app.turno || {}), terminal: app.terminal }, { ...v, quien: app.ctx?.nombre || app.usuario, cuando: new Date() })).catch(() => false) });
       zonaEfectivo = zona;
       modal({ titulo: 'Entradas y salidas de efectivo', ancho: 640, contenido: zona.el, bloqueo: () => (zona.ocupado() ? 'Se está guardando el movimiento. Espere un momento.' : ''),
-        botones: [{ texto: 'Cerrar', onclick: (c) => { if (zona.ocupado()) { toast('Se está guardando el movimiento. Espere un momento.', 'error'); return; } c(); } }],
         alCerrar: () => { zona.destruir(); if (zonaEfectivo === zona) zonaEfectivo = null; } });
     }
 
