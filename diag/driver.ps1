@@ -31,4 +31,20 @@ Probar "T2" (0x8 -bor 0x8000) "Windows x64" $false
 Probar "T3" 0x4 "Windows x64" $false
 Probar "T4" (0x4 -bor 0x8000) $null $false
 Probar "T5" (0x10 -bor 0x8000) "Windows x64" $false
-Get-ChildItem "$env:SystemRoot\System32\spool\drivers\x64\3" -ErrorAction SilentlyContinue | ? Name -like "aon*" | % { Write-Host ("spool: " + $_.Name) }
+
+$sd = "$env:SystemRoot\System32\spool\drivers\x64\3"
+Copy-Item "$ctl\amd64\aonposdrv6.dll" $sd -Force; Copy-Item "$ctl\amd64\aonposdrv6ui.dll" $sd -Force; Copy-Item "$ctl\dat\aonposdrv6.dat" $sd -Force
+Get-ChildItem $sd | ? Name -like "aon*" | % { Write-Host ("spool: " + $_.Name) }
+function Probar2($nombre,$flags,$usarNombres,$subdir){
+  $d = New-Object SpoolAon2+DRIVER_INFO_3
+  $d.cVersion=3; $d.pName=$nombre; $d.pEnvironment="Windows x64"
+  if ($usarNombres) { $d.pDriverPath="aonposdrv6.dll"; $d.pConfigFile="aonposdrv6ui.dll"; $d.pDataFile="aonposdrv6.dat" } else { $d.pDriverPath="$sd\aonposdrv6.dll"; $d.pConfigFile="$sd\aonposdrv6ui.dll"; $d.pDataFile="$sd\aonposdrv6.dat" }
+  $d.pDefaultDataType="RAW"
+  $ok=[SpoolAon2]::AddPrinterDriverEx($null,3,[ref]$d,$flags)
+  Write-Host ("{0} flags=0x{1:X} nombres={2} -> ok={3} err={4} presente={5}" -f $nombre,$flags,$usarNombres,$ok,[Runtime.InteropServices.Marshal]::GetLastWin32Error(),[bool](Get-PrinterDriver -Name $nombre -ErrorAction SilentlyContinue))
+}
+Probar2 "U1" 0x8000 $true
+Probar2 "U2" 0x8000 $false
+Probar2 "U3" (0x4 -bor 0x8000) $false
+Probar2 "U4" (0x8 -bor 0x8000) $true
+Probar2 "U5" (0x4 -bor 0x8000) $true
