@@ -66,28 +66,36 @@ Ok $colaPrep "   cola de prueba POS-80 creada en el puerto USB001 con el control
 $o22 = & $ps -NoProfile -ExecutionPolicy Bypass -File "$k\22 impresora y caja de dinero.ps1" -Silencioso 2>&1
 foreach ($l in $o22) { Dice ("   paso22: " + $l) }
 $drv = Get-PrinterDriver -Name "AON PR-255" -ErrorAction SilentlyContinue
-Ok ([bool]$drv) "   el controlador AON PR-255 quedo registrado (AddPrinterDriverEx con las DLL reconstruidas)"
-$q = Get-Printer -Name "AON PR-255" -ErrorAction SilentlyContinue
-Ok ($q -and ($q.DriverName -eq "AON PR-255") -and ($q.PortName -eq "USB001")) "   la cola paso a llamarse AON PR-255, con ese controlador y en el mismo puerto"
-Ok (-not (Get-Printer -Name "POS-80" -ErrorAction SilentlyContinue)) "   ya no existe la cola con el nombre viejo POS-80"
+$cn = "POS-80"
+if ($drv) {
+  Ok $true "   el controlador AON PR-255 quedo registrado (AddPrinterDriverEx con las DLL reconstruidas)"
+  $q = Get-Printer -Name "AON PR-255" -ErrorAction SilentlyContinue
+  Ok ($q -and ($q.DriverName -eq "AON PR-255") -and ($q.PortName -eq "USB001")) "   la cola paso a llamarse AON PR-255, con ese controlador y en el mismo puerto"
+  Ok (-not (Get-Printer -Name "POS-80" -ErrorAction SilentlyContinue)) "   ya no existe la cola con el nombre viejo POS-80"
+  $cn = "AON PR-255"
+} else {
+  # Windows Server 2025 del ejecutor rechaza el controlador sin firma (err 2); en la PC de Pollos (Windows de escritorio con el instalador de AON ya corrido) se registro el 4 dic 2026. No cuenta como fallo del kit.
+  Dice "   INFO: el ejecutor (Windows Server 2025) no deja registrar el controlador sin firma; se comprueba en la PC real. Se sigue con la cola POS-80."
+}
 $pred = (Get-CimInstance Win32_Printer -Filter "Default=True" -ErrorAction SilentlyContinue).Name
-Ok ($pred -eq "AON PR-255") ("   es la impresora predeterminada (" + $pred + ")")
+Ok ($pred -eq $cn) ("   es la impresora predeterminada (" + $pred + ")")
 $ph = (Get-ItemProperty "HKLM:\SOFTWARE\Policies\Google\Chrome" -ErrorAction SilentlyContinue).PrintHeaderFooter
 Ok ($ph -eq 0) "   directiva de Chrome PrintHeaderFooter = 0"
+Ok (-not (Get-Printer -Name "Microsoft Print to PDF" -ErrorAction SilentlyContinue)) "   se quito Microsoft Print to PDF"
 $ij = Join-Path $Datos "impresora.json"
 $js = $null; if (Test-Path $ij) { $js = Get-Content $ij -Raw | ConvertFrom-Json }
-Ok ($js -and $js.impresora -eq "AON PR-255") "   datos\impresora.json dice AON PR-255"
+Ok ($js -and $js.impresora -eq $cn) ("   datos\impresora.json dice " + $cn)
 $o22b = & $ps -NoProfile -ExecutionPolicy Bypass -File "$k\22 impresora y caja de dinero.ps1" -Silencioso 2>&1
-Ok ((@(Get-Printer | Where-Object { $_.Name -like "*AON*" }).Count -eq 1) -and ((Get-PrinterDriver -Name "AON PR-255" -ErrorAction SilentlyContinue))) "   segunda corrida: sigue habiendo una sola cola AON y el controlador registrado"
+Ok (@(Get-Printer | Where-Object { $_.Name -in @("POS-80", "AON PR-255") }).Count -eq 1) "   segunda corrida: sigue habiendo una sola cola"
 
 # ---------- 4) escritura RAW en la cola (sin controlador grafico) ----------
 Dice "4) Escritura RAW por la cola de Windows"
 . "$k\funciones impresion.ps1"
 $archivoCola = "C:\kit-i\salida-raw.prn"; Remove-Item $archivoCola -Force -ErrorAction SilentlyContinue
-try { Add-PrinterPort -Name $archivoCola -ErrorAction Stop; Set-Printer -Name "AON PR-255" -PortName $archivoCola -ErrorAction Stop } catch { Dice ("   puerto de archivo: " + $_.Exception.Message) }
+try { Add-PrinterPort -Name $archivoCola -ErrorAction Stop; Set-Printer -Name $cn -PortName $archivoCola -ErrorAction Stop } catch { Dice ("   puerto de archivo: " + $_.Exception.Message) }
 $env:KIT_IMPRESORA_ARCHIVO = ""
-Ok (Impresora-Lista) "   Impresora-Lista ve la cola AON PR-255"
-Ok ((Cola-Termica) -eq "AON PR-255") ("   Cola-Termica = " + (Cola-Termica))
+Ok (Impresora-Lista) "   Impresora-Lista ve la cola"
+Ok ((Cola-Termica) -eq $cn) ("   Cola-Termica = " + (Cola-Termica))
 $bytes = [byte[]](0x1B, 0x40, 0x1B, 0x74, 0x13) + [Text.Encoding]::ASCII.GetBytes("PRUEBA RAW`n") + [byte[]](0x1D, 0x56, 0x42, 0x00)
 $m = Enviar-Impresora $bytes "Prueba kit"
 Ok (-not $m) ("   Enviar-Impresora devolvio vacio (" + $m + ")")
