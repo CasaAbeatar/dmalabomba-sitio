@@ -68,7 +68,7 @@ def main():
             raise SystemExit("No encuentro la carpeta del kit v4.0")
         kit = c[0]
     kit = os.path.abspath(kit)
-    for n in ("config.ps1", "ota serie.ps1", "15 ordenes.ps1", "15b ordenes sesion.ps1", "funciones ordenes.ps1", "23 asegurar ordenes.ps1", "20 actualizador.ps1", "21 relanzar.ps1", "11 latido.ps1"):
+    for n in ("config.ps1", "ota serie.ps1", "15 ordenes.ps1", "15b ordenes sesion.ps1", "funciones ordenes.ps1", "27 asegurar ordenes.ps1", "20 actualizador.ps1", "21 relanzar.ps1", "11 latido.ps1"):
         if not os.path.isfile(os.path.join(kit, n)):
             raise SystemExit("A la carpeta del kit le falta %s: no es el kit v4.0" % n)
 
@@ -163,7 +163,7 @@ def comprobar_zip(zpath, linea):
         lineas = [l.strip() for l in k.splitlines() if l.strip() and not l.strip().startswith("#")]
         if lineas != [linea]:
             raise SystemExit("La llave dentro del zip no es la entregada")
-        for n in ("15 ordenes.ps1", "15b ordenes sesion.ps1", "funciones ordenes.ps1", "23 asegurar ordenes.ps1", "20 actualizador.ps1"):
+        for n in ("15 ordenes.ps1", "15b ordenes sesion.ps1", "funciones ordenes.ps1", "27 asegurar ordenes.ps1", "20 actualizador.ps1"):
             if n not in nombres:
                 raise SystemExit("Al paquete le falta %s" % n)
     print("Zip comprobado: %d archivos, la llave de ordenes va dentro" % len(nombres))
