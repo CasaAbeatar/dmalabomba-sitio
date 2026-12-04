@@ -26,6 +26,9 @@ function Probar($nombre,$flags,$env,$dep,$dir){
   Write-Host ("{0} flags=0x{1:X} env={2} -> ok={3} err={4} presente={5}" -f $nombre,$flags,$env,$ok,[Runtime.InteropServices.Marshal]::GetLastWin32Error(),[bool](Get-PrinterDriver -Name $nombre -ErrorAction SilentlyContinue))
 }
 Write-Host "Spooler: $((Get-Service Spooler).Status)"
+& wevtutil.exe sl "Microsoft-Windows-PrintService/Operational" /e:true
+& wevtutil.exe sl "Microsoft-Windows-PrintService/Admin" /e:true
+$t0=Get-Date
 Probar "T1" (0x4 -bor 0x8000) "Windows x64" $false
 Probar "T2" (0x8 -bor 0x8000) "Windows x64" $false
 Probar "T3" 0x4 "Windows x64" $false
@@ -48,3 +51,10 @@ Probar2 "U2" 0x8000 $false
 Probar2 "U3" (0x4 -bor 0x8000) $false
 Probar2 "U4" (0x8 -bor 0x8000) $true
 Probar2 "U5" (0x4 -bor 0x8000) $true
+
+Probar2 "AON PR-100" (0x4 -bor 0x8000) $false
+foreach ($lg in "Microsoft-Windows-PrintService/Operational","Microsoft-Windows-PrintService/Admin") {
+  Write-Host "== log $lg"
+  Get-WinEvent -LogName $lg -ErrorAction SilentlyContinue | ? TimeCreated -gt $t0 | Select-Object -First 25 | % { Write-Host ("EV " + $_.Id + " " + ($_.Message -replace "\r?\n"," ")) }
+}
+Write-Host ("OS: " + (Get-CimInstance Win32_OperatingSystem).Caption)
