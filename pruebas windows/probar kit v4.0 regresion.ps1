@@ -1,7 +1,7 @@
 ﻿# REGRESION: la prueba completa del kit v3.9 aplicada al kit v4.0 (todo lo anterior debe seguir igual). Prueba del kit v3 en Windows PowerShell 5.1 real (ejecutor de GitHub). Simula la PC de caja: administrador instala, cuenta normal usa.
 $ErrorActionPreference = "Continue"
 $aqui = Split-Path -Parent $MyInvocation.MyCommand.Path
-$origen = (Resolve-Path (Join-Path $aqui "..\kit pc caja\v4.0 receptor de ordenes 28 nov")).Path
+$origen = (Resolve-Path (Join-Path $aqui "..\kit pc caja\v4.0 receptor de ordenes 4 dic")).Path
 $res = Join-Path $aqui "resultados"; New-Item -ItemType Directory -Force $res | Out-Null
 $sal = Join-Path $res "prueba kit regresion v4.0.txt"
 function Dice($t) { $l = "{0:HH:mm:ss}  {1}" -f (Get-Date), $t; Write-Host $l; Add-Content -LiteralPath $sal -Value $l }
@@ -152,7 +152,7 @@ Chequea "UrlCaja" ($UrlCaja -eq "https://facturacion.dmalabomba.com/") $UrlCaja
 Chequea "UrlCliente" ($UrlCliente -eq "https://facturacion.dmalabomba.com/cliente/") $UrlCliente
 Chequea "Sitios (dos origenes, subdominio primero)" ((@($Sitios).Count -eq 2) -and ($Sitios[0] -eq "https://facturacion.dmalabomba.com") -and ($Sitios[1] -eq "https://www.dmalabomba.com")) (@($Sitios) -join " ; ")
 Chequea "Sitio es el primero de Sitios" ($Sitio -eq $Sitios[0]) $Sitio
-Chequea "VersionKit" ($VersionKit -eq "4.0 receptor de ordenes 28nov") $VersionKit
+Chequea "VersionKit" ($VersionKit -eq "4.0 receptor de ordenes 4dic") $VersionKit
 $cfgTexto = Get-Content -LiteralPath (Join-Path $origen "config.ps1") -Raw
 $cfgTexto = (($cfgTexto -split "`r?`n") | Where-Object { $_ -notmatch "Alterna" }) -join "`n"   # v3.9: la direccion ALTERNA (www.dmalabomba.com/facturacion) es a proposito
 Chequea "config.ps1 ya no nombra la direccion vieja dmalabomba.com/facturacion" (-not ($cfgTexto -match 'https://(www\.)?dmalabomba\.com/facturacion')) ""
@@ -239,7 +239,7 @@ Remove-Item "C:\PantallaCliente\datos\diagnostico.txt" -Force -ErrorAction Silen
 $diag = @(Get-Content "C:\PantallaCliente\datos\diagnostico.txt" -ErrorAction SilentlyContinue)
 $lineaSrv = @($diag | Where-Object { $_ -like "Servidor local:*" })
 Chequea "10 diagnostico: servidor local funcionando, probado con el origen del subdominio" (($lineaSrv.Count -eq 1) -and ($lineaSrv[0] -like "*funcionando*") -and ($lineaSrv[0] -like "*https://facturacion.dmalabomba.com*")) ($lineaSrv -join " ")
-Chequea "10 diagnostico muestra la version 4.0 receptor de ordenes 28nov" (@($diag | Where-Object { $_ -eq "Version del kit: 4.0 receptor de ordenes 28nov" }).Count -eq 1) ""
+Chequea "10 diagnostico muestra la version 4.0 receptor de ordenes 4dic" (@($diag | Where-Object { $_ -eq "Version del kit: 4.0 receptor de ordenes 4dic" }).Count -eq 1) ""
 Remove-Item (Join-Path $CarpetaPublicidad "Soda\prueba-v36.png") -Force -ErrorAction SilentlyContinue
 # g) v3.8: pantalla local de contingencia y estado del facturador (rutas del servidor local) + el supervisor REAL como cuenta normal con el DNS del facturador cortado
 Dice "v3.8) Contingencia del facturador"

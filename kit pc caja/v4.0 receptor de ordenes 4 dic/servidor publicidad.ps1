@@ -7,6 +7,8 @@ Arranque ("inicio. usuario " + $env:USERNAME + ", con privilegios de administrad
 . "$PSScriptRoot\config.ps1"
 # v3.8: pantalla local de contingencia (si el facturador no es alcanzable). Si el archivo faltara, el servidor sigue con lo de siempre.
 try { . "$PSScriptRoot\funciones contingencia.ps1" } catch { Arranque ("no se cargo funciones contingencia: " + $_.Exception.Message) }
+# v3.9: impresion directa ESC/POS (POST /imprimir y /caja, GET /impresora). Si el archivo faltara, el servidor sigue con lo de siempre.
+try { . "$PSScriptRoot\funciones impresion.ps1" } catch { Arranque ("no se cargo funciones impresion: " + $_.Exception.Message) }
 $c = Crear-Mutex "Local\ServidorPublicidadLB"; $m = $c.Mutex; $tengo = $c.Tengo
 Arranque ("candado ServidorPublicidadLB: " + $(if ($tengo) { "obtenido" } else { "NO obtenido" }) + ". " + $c.Motivo)
 if (-not $tengo) { exit }   # ya hay un servidor corriendo
@@ -23,7 +25,7 @@ $script:OrigenCors = $Sitio   # v3.6: origen que se devuelve en Access-Control-A
 function Json-Texto($t) { return '"' + ($t -replace '\\', '\\' -replace '"', '\"') + '"' }
 function Responder($flujo, [int]$codigo, $estado, $tipo, [byte[]]$cuerpo, $extra) {
   $h = "HTTP/1.1 $codigo $estado`r`nContent-Type: $tipo`r`nContent-Length: $($cuerpo.Length)`r`nConnection: close`r`n" +
-       "Access-Control-Allow-Origin: $($script:OrigenCors)`r`nVary: Origin`r`nAccess-Control-Allow-Private-Network: true`r`nAccess-Control-Allow-Methods: GET, OPTIONS`r`nAccess-Control-Allow-Headers: Range`r`nAccess-Control-Expose-Headers: Content-Range, Content-Length, Accept-Ranges`r`n" +
+       "Access-Control-Allow-Origin: $($script:OrigenCors)`r`nVary: Origin`r`nAccess-Control-Allow-Private-Network: true`r`nAccess-Control-Allow-Methods: GET, POST, OPTIONS`r`nAccess-Control-Allow-Headers: Range, Content-Type`r`nAccess-Control-Expose-Headers: Content-Range, Content-Length, Accept-Ranges`r`n" +
        "X-Content-Type-Options: nosniff`r`nCache-Control: no-cache`r`n$extra`r`n"
   $b = [Text.Encoding]::ASCII.GetBytes($h)
   $flujo.Write($b, 0, $b.Length)
@@ -68,8 +70,10 @@ function Atender($cliente) {
     if ([Text.Encoding]::ASCII.GetString($buf, 0, $n).Contains("`r`n`r`n")) { break }
   }
   $texto = [Text.Encoding]::ASCII.GetString($buf, 0, $n)
-  $lineas = $texto -split "`r`n"
-  if (-not ($lineas[0] -match '^(GET|OPTIONS) (\S+) HTTP/1\.[01]$')) { Texto $flujo 400 "Bad Request" "Peticion no valida"; return }
+  $finCab = $texto.IndexOf("`r`n`r`n")
+  $cabTexto = if ($finCab -ge 0) { $texto.Substring(0, $finCab) } else { $texto }
+  $lineas = $cabTexto -split "`r`n"
+  if (-not ($lineas[0] -match '^(GET|POST|OPTIONS) (\S+) HTTP/1\.[01]$')) { Texto $flujo 400 "Bad Request" "Peticion no valida"; return }
   $metodo = $Matches[1]; $ruta = $Matches[2]
   $cab = @{}
   foreach ($l in $lineas | Select-Object -Skip 1) { $i = $l.IndexOf(":"); if ($i -gt 0) { $cab[$l.Substring(0, $i).Trim().ToLower()] = $l.Substring($i + 1).Trim() } }
@@ -87,6 +91,40 @@ function Atender($cliente) {
   if ($metodo -eq "OPTIONS") { Responder $flujo 204 "No Content" "text/plain" ([byte[]]@()) ""; return }
   $partes = $ruta.Split("?", 2); $camino = $partes[0]; $consulta = if ($partes.Count -gt 1) { $partes[1] } else { "" }
   if ($camino -eq "/salud") { Texto $flujo 200 "OK" "ok"; return }
+  # v3.9: impresion directa. GET /impresora dice si hay cola; POST /imprimir {datos: base64 ESC/POS, caja: bool, titulo}; POST /caja abre la caja de dinero.
+  if ($camino -eq "/impresora" -and $metodo -eq "GET") {
+    if (-not (Get-Command Estado-Impresora-Json -ErrorAction SilentlyContinue)) { Texto $flujo 404 "Not Found" "No existe"; return }
+    Responder $flujo 200 "OK" "application/json; charset=utf-8" ([Text.Encoding]::UTF8.GetBytes((Estado-Impresora-Json))) ""
+    return
+  }
+  if (($camino -eq "/imprimir" -or $camino -eq "/caja") -and $metodo -eq "POST") {
+    if (-not (Get-Command Enviar-Impresora -ErrorAction SilentlyContinue)) { Texto $flujo 404 "Not Found" "No existe"; return }
+    # Solo desde una pagina de La Bomba (el navegador siempre manda Origin en un POST entre origenes); sin Origin no se imprime.
+    if (-not $cab.ContainsKey("origin")) { Texto $flujo 403 "Forbidden" "Falta el origen"; return }
+    $largo = 0; if ($cab.ContainsKey("content-length")) { [void][int]::TryParse($cab["content-length"], [ref]$largo) }
+    if ($largo -le 0 -or $largo -gt 524288) { Texto $flujo 413 "Payload Too Large" "Cuerpo no valido"; return }
+    $cuerpo = New-Object byte[] $largo
+    $ya = [Math]::Max(0, $n - ($finCab + 4)); if ($ya -gt $largo) { $ya = $largo }
+    if ($ya -gt 0) { [Array]::Copy($buf, $finCab + 4, $cuerpo, 0, $ya) }
+    $cuantos = $ya
+    while ($cuantos -lt $largo) { $r = $flujo.Read($cuerpo, $cuantos, $largo - $cuantos); if ($r -le 0) { break }; $cuantos += $r }
+    if ($cuantos -lt $largo) { Texto $flujo 400 "Bad Request" "Cuerpo incompleto"; return }
+    $motivo = ""
+    try {
+      $j = [Text.Encoding]::UTF8.GetString($cuerpo) | ConvertFrom-Json
+      if ($camino -eq "/caja") { $motivo = Abrir-Caja-Dinero; Anotar ("caja de dinero: " + $(if ($motivo) { "ERROR " + $motivo } else { "abierta" })) }
+      else {
+        $bytes = [Convert]::FromBase64String([string]$j.datos)
+        $motivo = Enviar-Impresora $bytes ([string]$j.titulo)
+        if (-not $motivo -and $j.caja) { $m2 = Abrir-Caja-Dinero; if ($m2) { Anotar ("caja de dinero: ERROR " + $m2) } }
+        Anotar ("tiquete " + $bytes.Length + " bytes" + $(if ($j.caja) { " + caja" } else { "" }) + ": " + $(if ($motivo) { "ERROR " + $motivo } else { "enviado a " + (Cola-Termica) }))
+      }
+    } catch { $motivo = "peticion no valida: " + $_.Exception.Message }
+    if ($motivo) { Responder $flujo 502 "Bad Gateway" "application/json; charset=utf-8" ([Text.Encoding]::UTF8.GetBytes(('{"ok":false,"error":"' + ($motivo -replace '\\', '/' -replace '"', "'") + '"}'))) "" }
+    else { Responder $flujo 200 "OK" "application/json; charset=utf-8" ([Text.Encoding]::UTF8.GetBytes('{"ok":true}')) "" }
+    return
+  }
+  if ($metodo -eq "POST") { Texto $flujo 404 "Not Found" "No existe"; return }
   # v3.8: contingencia del facturador. /contingencia/ es la pantalla "sin conexion al facturador"; /facturador es el ultimo sondeo que dejo la vigilancia (datos\facturador.json).
   if ($camino -eq "/contingencia/" -or $camino -eq "/contingencia") {
     if (-not (Get-Command Pagina-Contingencia -ErrorAction SilentlyContinue)) { Texto $flujo 404 "Not Found" "No existe"; return }

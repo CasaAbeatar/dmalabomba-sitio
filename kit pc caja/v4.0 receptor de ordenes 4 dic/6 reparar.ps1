@@ -27,7 +27,7 @@ if ($DnsPublicoRespaldo) {
     if (-not (Es-Admin)) { Add-Content -Path "$Datos\registro.txt" -Value ("{0:yyyy-MM-dd HH:mm:ss}  Reparar: DNS publicos de respaldo activados en config.ps1, pero Reparar no corre como administrador: no se cambia nada." -f (Get-Date)) }
     else {
       $dg = Diagnosticar-Dns ([Uri]$UrlCaja).DnsSafeHost
-      if ($dg.dns_local_falla) { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\22 dns publico.ps1" -Aplicar -Silencioso 2>&1 | ForEach-Object { Add-Content -Path "$Datos\registro.txt" -Value ("{0:yyyy-MM-dd HH:mm:ss}  Reparar/DNS: {1}" -f (Get-Date), $_) } }
+      if ($dg.dns_local_falla) { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\26 dns publico.ps1" -Aplicar -Silencioso 2>&1 | ForEach-Object { Add-Content -Path "$Datos\registro.txt" -Value ("{0:yyyy-MM-dd HH:mm:ss}  Reparar/DNS: {1}" -f (Get-Date), $_) } }
     }
   } catch { Add-Content -Path "$Datos\registro.txt" -Value ("{0:yyyy-MM-dd HH:mm:ss}  Reparar: error en el respaldo de DNS: {1}" -f (Get-Date), $_.Exception.Message) }
 }

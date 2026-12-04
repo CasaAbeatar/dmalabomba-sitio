@@ -2,7 +2,7 @@
 # Caso real (28 nov, caja de Pollos): el DNS de la red de la tienda contesto NXDOMAIN para facturacion.dmalabomba.com con el SOA de una zona vieja (dns.jomax.net),
 # mientras los DNS publicos (1.1.1.1, 8.8.8.8) lo resolvian bien. Otros sitios (Facebook, Supabase) resolvian normal: la falla era del DNS de la red, no del facturador.
 # Todo lo de este archivo es de solo lectura sobre el equipo (consultas de red); lo unico que cambia algo es la ruta por IP del navegador (se decide en funciones contingencia.ps1)
-# y, si Emil lo decide, "22 dns publico.ps1". Los ajustes viven en config.ps1; si faltaran se usan los valores de abajo.
+# y, si Emil lo decide, "26 dns publico.ps1". Los ajustes viven en config.ps1; si faltaran se usan los valores de abajo.
 
 function Valor-Config([string]$nombre, $porDefecto) {
   try { $v = Get-Variable -Name $nombre -ValueOnly -Scope Script -ErrorAction Stop; if ($null -ne $v) { return $v } } catch { $null = 1 }
@@ -237,7 +237,7 @@ function Buscar-Ruta-Ip([string]$nombre, [string]$marca, $diag, [string]$archivo
   return $null
 }
 
-# ---- Adaptador de red activo (las usa "22 dns publico.ps1"; necesitan administrador solo para cambiar algo) ----
+# ---- Adaptador de red activo (las usa "26 dns publico.ps1"; necesitan administrador solo para cambiar algo) ----
 function Adaptador-Activo {
   # El adaptador por el que sale a internet: la ruta predeterminada de menor costo cuyo adaptador esta arriba
   try {

@@ -2,7 +2,7 @@ name: Prueba del kit v4.0 (receptor de ordenes firmadas) en Windows
 on:
   workflow_dispatch:
   push:
-    branches: [kit-ota-v40]
+    branches: [kit-ota-v40, kit-hardware-4dic]
     paths: ['kit pc caja/v4.0*/**', 'pruebas windows/**', 'ota-kit/**', '.github/workflows/prueba-kit-v40.yml']
 jobs:
   borde:

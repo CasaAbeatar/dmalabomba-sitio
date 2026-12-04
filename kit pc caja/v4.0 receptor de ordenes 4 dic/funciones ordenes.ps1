@@ -181,7 +181,7 @@ function Ord-Recortar($texto, $max = 16000) {
   return ($t.Substring(0, $cab) + "`r`n[... recortadas " + ($t.Length - $cab - $cola) + " letras ...]`r`n" + $t.Substring($t.Length - $cola))
 }
 
-# ---------------- v4.0: tareas programadas y archivos del receptor (las usan instalar todo.ps1, 23 asegurar ordenes.ps1 y, por el, el actualizador OTA) ----------------
+# ---------------- v4.0: tareas programadas y archivos del receptor (las usan instalar todo.ps1, 27 asegurar ordenes.ps1 y, por el, el actualizador OTA) ----------------
 function Ord-Comando-Oculto($argsPs) {
   $ps = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
   $ch = Join-Path $env:SystemRoot "System32\conhost.exe"

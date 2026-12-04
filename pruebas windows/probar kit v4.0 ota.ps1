@@ -117,11 +117,11 @@ function Variante($nombre, $version, $serie, $modo = "normal") {
   if ($modo -eq "latido-roto") { [IO.File]::WriteAllText("$d\11 latido.ps1", "Start-Sleep 300`r`n", $u8) }
   if ($modo -eq "asegurar-marca") {
     # el 23 de esta version es DISTINTO del instalado: si su marca aparece en la bitacora, corrio el codigo recien copiado
-    $a23 = [IO.File]::ReadAllText("$d\23 asegurar ordenes.ps1", [Text.Encoding]::UTF8)
+    $a23 = [IO.File]::ReadAllText("$d\27 asegurar ordenes.ps1", [Text.Encoding]::UTF8)
     $a23 = $a23.Replace('if ($hayProblemas) {', 'Write-Output "CAMBIO: marca del 23 nuevo (codigo recien copiado)"' + "`r`n" + 'if ($hayProblemas) {')
-    [IO.File]::WriteAllText("$d\23 asegurar ordenes.ps1", $a23, $u8)
+    [IO.File]::WriteAllText("$d\27 asegurar ordenes.ps1", $a23, $u8)
   }
-  if ($modo -eq "asegurar-roto") { [IO.File]::WriteAllText("$d\23 asegurar ordenes.ps1", "Write-Output 'PROBLEMA: falla simulada de la prueba'`r`nthrow 'falla simulada de la prueba'`r`n", $u8) }
+  if ($modo -eq "asegurar-roto") { [IO.File]::WriteAllText("$d\27 asegurar ordenes.ps1", "Write-Output 'PROBLEMA: falla simulada de la prueba'`r`nthrow 'falla simulada de la prueba'`r`n", $u8) }
   return $d
 }
 function Paquete($carpetaKit, $nombre, $estaciones = "caja-soda") {
@@ -170,7 +170,7 @@ Dice "0) El paquete v4.0"
 Ok ((Parse-Ok $kit40) -eq 0) "0) Ningun script del kit v4.0 tiene errores de sintaxis en 5.1"
 $act40 = [IO.File]::ReadAllText("$kit40\20 actualizador.ps1", [Text.Encoding]::UTF8)
 Ok (($act40 -match 'Asegurar-Ordenes') -and ($act40 -match '\$VersionActualizador\s*=\s*3')) "0) el actualizador v4.0 trae el paso de asegurar el receptor (VersionActualizador 3)"
-Ok (Test-Path "$kit40\23 asegurar ordenes.ps1") "0) existe 23 asegurar ordenes.ps1"
+Ok (Test-Path "$kit40\27 asegurar ordenes.ps1") "0) existe 27 asegurar ordenes.ps1"
 $gen = "$W\gen"
 $env:CLAVES_JWK = "$W\claves-jwk.json"; $env:VIGENCIA_S = "800"
 Push-Location (Join-Path $aqui "ordenes"); & node "firmar-casos.mjs" $gen "caja-soda" 2>&1 | ForEach-Object { Dice ("   node: " + $_) }; Pop-Location
@@ -221,11 +221,11 @@ $srv40 = Paquete $kit40 "v40"
 Ok (Test-Path "$srv40\paquetes\kit-40.zip") "3) paquete armado con el script de empaquetado (zip + manifiesto firmado)"
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $za = [IO.Compression.ZipFile]::OpenRead("$srv40\paquetes\kit-40.zip"); $enZip = @($za.Entries | ForEach-Object { $_.FullName }); $za.Dispose()
-Ok (($enZip -contains "orden clave publica.txt") -and ($enZip -contains "23 asegurar ordenes.ps1") -and ($enZip -contains "15 ordenes.ps1")) ("3) el zip trae el receptor, el paso de asegurar y la llave publica de ordenes (" + $enZip.Count + " archivos)")
+Ok (($enZip -contains "orden clave publica.txt") -and ($enZip -contains "27 asegurar ordenes.ps1") -and ($enZip -contains "15 ordenes.ps1")) ("3) el zip trae el receptor, el paso de asegurar y la llave publica de ordenes (" + $enZip.Count + " archivos)")
 $cod = Actualizar "PruebaOtaV40" "$srv40\manifiesto.json" 60
 Ok ($cod -eq 0) ("3) el actualizador termino sin error (codigo " + $cod + ")")
 Ok ((Version-De) -like "4.0 receptor*") ("3) la PC quedo en la version 4.0 (es: " + (Version-De) + ")")
-foreach ($n in @("15 ordenes.ps1", "15b ordenes sesion.ps1", "funciones ordenes.ps1", "23 asegurar ordenes.ps1", "orden clave publica.txt")) { Ok (Test-Path -LiteralPath (Join-Path $C $n)) ("3) el aire entrego " + $n) }
+foreach ($n in @("15 ordenes.ps1", "15b ordenes sesion.ps1", "funciones ordenes.ps1", "27 asegurar ordenes.ps1", "orden clave publica.txt")) { Ok (Test-Path -LiteralPath (Join-Path $C $n)) ("3) el aire entrego " + $n) }
 $claveEnPc = (@(Get-Content "$C\orden clave publica.txt" -Encoding UTF8 | Where-Object { $_.Trim() -and -not $_.StartsWith("#") })) -join "|"
 Ok ($claveEnPc -ceq $lineaClave) "3) la llave publica de ordenes que llego por el aire es la del paquete (una sola linea kid:blob)"
 $dj = Diario-Ota; $st = Estado-Ota
@@ -378,7 +378,7 @@ Matar-Kit
 # ---------- 11) un paquete sin receptor se rechaza ----------
 Dice "11) Un paquete sin los archivos del receptor se rechaza (no se puede quitar el receptor por el aire por descuido)"
 $k44 = Variante "v44" "4.4 prueba sin receptor" 44
-foreach ($n in @("15 ordenes.ps1", "15b ordenes sesion.ps1", "funciones ordenes.ps1", "23 asegurar ordenes.ps1")) { Remove-Item "$k44\$n" -Force }
+foreach ($n in @("15 ordenes.ps1", "15b ordenes sesion.ps1", "funciones ordenes.ps1", "27 asegurar ordenes.ps1")) { Remove-Item "$k44\$n" -Force }
 $srv44 = "$W\srv-v44"; if (Test-Path $srv44) { Remove-Item $srv44 -Recurse -Force }
 $o = & python $crear $k44 --llave $llavePriv --salida $srv44 --estaciones caja-soda --relativa 2>&1; Dice ("   crear_lanzamiento: " + ($o -join " "))
 $cod = Actualizar "PruebaOtaV44" "$srv44\manifiesto.json" 20

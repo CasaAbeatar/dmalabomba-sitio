@@ -241,7 +241,7 @@ function Asegurar-Identidad($modo, $declarada) {
 $script:ArchivosKit = @("config.ps1", "funciones.ps1", "funciones v3.ps1", "0 abrir caja y pantalla.ps1", "1 crear accesos y arranque automatico.ps1", "2 energia y pantalla.ps1",
   "3 inicio de sesion automatico.ps1", "4 actualizaciones de Windows.ps1", "5 pantallas y permiso de ventanas.ps1", "6 reparar.ps1", "7 salir.ps1",
   "8 olvidar sesion del navegador.ps1", "9 tacto de la pantalla de caja.ps1", "10 diagnostico.ps1", "11 latido.ps1", "12 fijar pantallas.ps1",
-  "13 identidad del equipo.ps1", "14 control remoto.ps1", "15 aviso pendiente.ps1", "16 bloquear instalaciones.ps1", "17 ficha del equipo.ps1", "18 enviar ficha.ps1", "19 navegacion.ps1", "servidor publicidad.ps1", "funciones contingencia.ps1", "funciones dns.ps1", "22 dns publico.ps1", "funciones ordenes.ps1", "23 asegurar ordenes.ps1", "15 ordenes.ps1", "15b ordenes sesion.ps1", "orden clave publica.txt", "20 actualizador.ps1", "21 relanzar.ps1", "ota llave publica.ps1", "ota serie.ps1",
+  "13 identidad del equipo.ps1", "14 control remoto.ps1", "15 aviso pendiente.ps1", "16 bloquear instalaciones.ps1", "17 ficha del equipo.ps1", "18 enviar ficha.ps1", "19 navegacion.ps1", "funciones contingencia.ps1", "funciones dns.ps1", "26 dns publico.ps1", "servidor publicidad.ps1", "funciones impresion.ps1", "22 impresora y caja de dinero.ps1", "23 avisos de administrador.ps1", "24 iconos del negocio.ps1", "25 ajustes de version.ps1", "cargas indice.txt", "carga 01 aonposdrv6.dll.txt", "carga 02 aonposdrv6ui.dll.txt", "carga 03 aonposdrv6.dat.txt", "carga 04 facturador-soda.ico.txt", "carga 05 facturador-pollos.ico.txt", "carga 06 reparar.ico.txt", "funciones ordenes.ps1", "27 asegurar ordenes.ps1", "15 ordenes.ps1", "15b ordenes sesion.ps1", "orden clave publica.txt", "20 actualizador.ps1", "21 relanzar.ps1", "ota llave publica.ps1", "ota serie.ps1",
   "instalar todo.ps1", "INSTALAR TODO.bat", "ENLAZAR EQUIPO.bat", "REPARAR.bat")
 function Verificar-Paquete {
   # Devuelve la lista de archivos que FALTAN en la carpeta desde la que se instala (por ejemplo si solo se copiaron algunos).
@@ -372,13 +372,21 @@ function Registrar-Tareas-OTA {
   $pri = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
   $conf = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 25) -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable:$false
   Register-ScheduledTask -TaskName "La Bomba Kit - Actualizador" -TaskPath $ruta -Action $acc -Trigger $trig -Principal $pri -Settings $conf -Description "Actualizaciones en el aire del kit de caja (firmadas, con respaldo y vuelta atras)" -Force | Out-Null
+  # v3.9: tercera tarea. Si apagan la PC de noche, la ventana de las 03:00 nunca corre y no habria actualizaciones: esta corre 5 minutos despues de encender la PC y se repite
+  # cada 10 minutos durante 40 minutos (por si la red tarda). Lleva -Arranque, que solo vale para la tarea de Windows (el script esta en una carpeta que la cajera no puede modificar).
+  $accB = New-ScheduledTaskAction -Execute $ps -Argument ("-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"" + $Carpeta + "\20 actualizador.ps1`" -Arranque")
+  $trigB = New-ScheduledTaskTrigger -AtStartup
+  try { $trigB.Delay = "PT5M" } catch { $null = 1 }
+  try { $trigB.Repetition = (New-ScheduledTaskTrigger -Once -At "03:00" -RepetitionInterval (New-TimeSpan -Minutes 10) -RepetitionDuration (New-TimeSpan -Minutes 40)).Repetition } catch { $null = 1 }
+  Register-ScheduledTask -TaskName "La Bomba Kit - Actualizador al encender" -TaskPath $ruta -Action $accB -Trigger $trigB -Principal $pri -Settings $conf -Description "Actualizaciones en el aire del kit de caja, tambien al encender la PC (por si la apagan de noche)" -Force | Out-Null
   $acc2 = New-ScheduledTaskAction -Execute $ps -Argument ("-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"" + $Carpeta + "\21 relanzar.ps1`"")
   $pri2 = New-ScheduledTaskPrincipal -GroupId "S-1-5-32-545" -RunLevel Limited
   $conf2 = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 5) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
   Register-ScheduledTask -TaskName "La Bomba Kit - Relanzar" -TaskPath $ruta -Action $acc2 -Principal $pri2 -Settings $conf2 -Description "Vuelve a abrir latido y facturador tras una actualizacion en el aire" -Force | Out-Null
   $t1 = Get-ScheduledTask -TaskName "La Bomba Kit - Actualizador" -TaskPath $ruta -ErrorAction Stop
   $t2 = Get-ScheduledTask -TaskName "La Bomba Kit - Relanzar" -TaskPath $ruta -ErrorAction Stop
-  return ("Tareas creadas: " + $t1.TaskName + " (" + $t1.Principal.UserId + "), " + $t2.TaskName + " (grupo " + $t2.Principal.GroupId + ")")
+  $t3 = Get-ScheduledTask -TaskName "La Bomba Kit - Actualizador al encender" -TaskPath $ruta -ErrorAction Stop
+  return ("Tareas creadas: " + $t3.TaskName + ", " + $t1.TaskName + " (" + $t1.Principal.UserId + "), " + $t2.TaskName + " (grupo " + $t2.Principal.GroupId + ")")
 }
 function Detener-Kit {
   # Detiene vigilancia, latido, servidor de publicidad y avisos de cualquier version (quedan en memoria con el codigo viejo).

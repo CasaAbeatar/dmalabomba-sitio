@@ -227,7 +227,7 @@ function Abrir-Ventana($exe, $url, $perfil, $pantalla, $completa = $true, $extra
     "--no-first-run", "--no-default-browser-check", "--noerrdialogs", "--disable-infobars",
     "--disable-session-crashed-bubble", "--hide-crash-restore-bubble",
     "--disable-features=Translate,TranslateUI", "--autoplay-policy=no-user-gesture-required",
-    "--overscroll-history-navigation=0", "--disable-pinch")
+    "--overscroll-history-navigation=0", "--disable-pinch", "--kiosk-printing")   # v3.9: imprime directo a la impresora predeterminada, sin la ventanita de impresion
   if (@($extra).Count) { $argumentos = @($argumentos) + @($extra) }   # v3.9: por ejemplo --host-resolver-rules (ruta por IP del facturador)
   $antes = Ventanas-Nuestras $perfil
   Start-Process -FilePath $exe -ArgumentList $argumentos
@@ -404,4 +404,52 @@ function Arreglar-Terminal-Predeterminada {
   New-ItemProperty -LiteralPath $clave -Name "DelegationTerminal" -Value $guid -PropertyType String -Force | Out-Null
   return $(if ($antes) { "cambiada a la consola clasica (antes " + $antes + ")" } else { "fijada a la consola clasica" })
 }
-
+function Materializar-Cargas([string]$Origen, [string]$Destino) {
+  # v3.9: los archivos binarios del kit (controlador de la impresora AON, iconos) viajan como TEXTO base64 ("carga NN nombre.txt" + "cargas indice.txt"),
+  # porque la actualizacion en el aire solo admite .ps1, .bat y .txt. Aqui se reconstruyen en $Destino comprobando la huella SHA-256 de cada uno (la del indice,
+  # que viaja dentro del paquete firmado). Solo se escriben rutas relativas, de tipo .dll .dat .ico, dentro de "iconos" y "controlador AON PR-255".
+  # Devuelve cuantos archivos escribio. Se puede correr las veces que haga falta: lo que ya esta bien no se toca.
+  $ind = Join-Path $Origen "cargas indice.txt"
+  if (-not (Test-Path -LiteralPath $ind)) { return 0 }
+  $n = 0
+  foreach ($l in @(Get-Content -LiteralPath $ind -Encoding UTF8)) {
+    if ($l -notmatch '^([^|]+)\|([^|]+)\|([0-9a-fA-F]{64})$') { continue }
+    $arch = $Matches[1]; $rel = $Matches[2]; $hash = $Matches[3].ToLower()
+    if (($rel -match '\.\.') -or ($rel -match ':') -or ($rel -match '^[\\/]') -or ($rel -notmatch '^(iconos|controlador AON PR-255)\\') -or ([IO.Path]::GetExtension($rel).ToLower() -notin @(".dll", ".dat", ".ico"))) { Write-Host ("Carga no permitida, se omite: " + $rel); continue }
+    $dest = Join-Path $Destino $rel
+    try { if ((Test-Path -LiteralPath $dest) -and ((Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash.ToLower() -eq $hash)) { continue } } catch { $null = 1 }
+    $src = Join-Path $Origen $arch
+    if (-not (Test-Path -LiteralPath $src)) { Write-Host ("Falta la carga " + $arch); continue }
+    try {
+      $bytes = [Convert]::FromBase64String(([IO.File]::ReadAllText($src) -replace '\s', ''))
+      $sha = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($bytes)).Replace("-", "").ToLower()
+      if ($sha -ne $hash) { Write-Host ("La carga " + $arch + " no coincide con su huella: no se instala"); continue }
+      New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dest) | Out-Null
+      [IO.File]::WriteAllBytes($dest, $bytes); $n++
+    } catch { Write-Host ("No se pudo reconstruir " + $rel + ": " + $_.Exception.Message) }
+  }
+  return $n
+}
+function Icono-Facturador {
+  # Soda o Pollos segun la identidad de esta computadora; si todavia no tiene identidad se usa el de Soda y se corrige al enlazar.
+  $est = ""
+  try { $o = Get-Content -LiteralPath $ArchivoIdentidad -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json; $est = [string]$o.estacion } catch { $null = 1 }
+  if ($est -match "pollos") { return "facturador-pollos.ico" }
+  return "facturador-soda.ico"
+}
+function Aplicar-Iconos {
+  # Pone el icono del negocio a los accesos Facturador y Reparar del Escritorio y del Inicio. Se puede correr las veces que haga falta.
+  $dirIco = Join-Path $Carpeta "iconos"
+  if (-not (Test-Path -LiteralPath (Join-Path $dirIco "reparar.ico"))) { [void](Materializar-Cargas $PSScriptRoot $Carpeta) }   # v3.9: los iconos viajan como texto base64
+  if (-not (Test-Path -LiteralPath (Join-Path $dirIco "reparar.ico"))) { $dirIco = Join-Path $PSScriptRoot "iconos"; if (-not (Test-Path -LiteralPath (Join-Path $dirIco "reparar.ico"))) { [void](Materializar-Cargas $PSScriptRoot $PSScriptRoot) } }
+  $ws = New-Object -ComObject WScript.Shell
+  $mapa = @{ "Facturador.lnk" = (Icono-Facturador); "Reparar.lnk" = "reparar.ico" }
+  foreach ($dir in @([Environment]::GetFolderPath("CommonDesktopDirectory"), [Environment]::GetFolderPath("CommonStartup"))) {
+    foreach ($n in $mapa.Keys) {
+      $lnk = Join-Path $dir $n; $ico = Join-Path $dirIco $mapa[$n]
+      if ((Test-Path -LiteralPath $lnk) -and (Test-Path -LiteralPath $ico)) {
+        try { $a = $ws.CreateShortcut($lnk); $a.IconLocation = "$ico,0"; $a.Save(); Write-Host ("Icono puesto: " + $n + " = " + $mapa[$n]) } catch { Write-Host ("No se pudo poner el icono de " + $n + ": " + $_.Exception.Message) }
+      }
+    }
+  }
+}

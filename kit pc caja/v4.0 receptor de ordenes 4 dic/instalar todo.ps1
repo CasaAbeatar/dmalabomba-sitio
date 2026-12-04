@@ -124,6 +124,8 @@ Paso "2 Energia y adornos de Windows"       { & "$PSScriptRoot\2 energia y panta
 Paso "4 Actualizaciones (horas activas)"    { & "$PSScriptRoot\4 actualizaciones de Windows.ps1" -Silencioso }
 Paso "5 Pantallas y permisos del navegador" { & "$PSScriptRoot\5 pantallas y permiso de ventanas.ps1" -Silencioso }
 Paso "12 Fijar pantallas (tactil = 1 principal, LG = 2 cliente)" { & "$PSScriptRoot\12 fijar pantallas.ps1" -Silencioso }
+Paso "22 Impresora de tiquetes y caja de dinero (unica impresora, predeterminada, Chrome sin encabezado)" { & "$PSScriptRoot\22 impresora y caja de dinero.ps1" -Silencioso }
+Paso "23 Sin avisos de permiso para el administrador (la cajera sigue sin poder instalar)" { & "$PSScriptRoot\23 avisos de administrador.ps1" -Silencioso }
 Paso "16 Bloquear instalaciones para la cajera" { & "$PSScriptRoot\16 bloquear instalaciones.ps1" -Silencioso }
 Paso "10 Diagnostico inicial"               { & "$PSScriptRoot\10 diagnostico.ps1" -Silencioso }
 Paso "14 Control remoto (Chrome Remote Desktop)" { & "$PSScriptRoot\14 control remoto.ps1" -Silencioso }
@@ -139,7 +141,7 @@ Paso "20 Actualizaciones en el aire (tareas programadas y carpeta segura)" {
 
 # 6c) v4.0: receptor de ordenes firmadas (dos tareas programadas y su carpeta "ordenes", que la cuenta de la caja solo lee)
 Paso "15 Receptor de ordenes firmadas (tareas programadas)" {
-  # Mismas funciones que usa "23 asegurar ordenes.ps1" (el actualizador OTA): carpeta ordenes con permisos, llave publica, las dos tareas y el receptor corriendo
+  # Mismas funciones que usa "27 asegurar ordenes.ps1" (el actualizador OTA): carpeta ordenes con permisos, llave publica, las dos tareas y el receptor corriendo
   $as = Ord-Asegurar $Carpeta
   foreach ($c in @($as.cambios)) { Write-Output ("  " + $c) }
   if (@($as.problemas).Count -gt 0) { throw ("No se pudo dejar listo el receptor de ordenes: " + (@($as.problemas) -join "; ")) }
@@ -154,6 +156,7 @@ Paso "15 Receptor de ordenes firmadas (tareas programadas)" {
 
 # 7) Accesos: solo Facturador, Reparar y Control remoto en el Escritorio; en el inicio solo Latido y Facturador
 Paso "Dejar solo los iconos permitidos y quitar repetidos" { Limpiar-Accesos; Limpiar-Inicio }
+Paso "24 Iconos del negocio (facturador de Soda o de Pollos, reparar)" { & "$PSScriptRoot\24 iconos del negocio.ps1" -Silencioso }
 
 # 8) Latido: se arranca con el codigo nuevo y se comprueba que de verdad arranco
 Paso "11 Iniciar el latido hacia el panel" {
