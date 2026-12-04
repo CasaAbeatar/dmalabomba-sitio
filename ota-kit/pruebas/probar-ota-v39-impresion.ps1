@@ -116,7 +116,7 @@ try {
   Ok ((Tiene-Usuarios "$real\25 ajustes de version.ps1") -and (Tiene-Usuarios "$real\carga 01 aonposdrv6.dll.txt")) "1g) son legibles para la cuenta de la caja (permisos heredados)"
   Ok ((Get-FileHash "$real\datos\equipo.json").Hash -eq $hEq) "1h) se conserva la identidad de la PC"
   Ok ((Get-Content "$real\datos\dato-del-negocio.txt" -Raw).Trim() -eq "no tocar") "1i) se conserva la carpeta datos"
-  $difs = @(); foreach ($f in @(Get-ChildItem $kitReal -File | Where-Object { $_.Extension -in ".ps1", ".bat", ".txt" })) { if ((Get-FileHash $f.FullName).Hash -ne (Get-FileHash (Join-Path $real $f.Name)).Hash) { $difs += $f.Name } }
+  $difs = @(); foreach ($f in @(Get-ChildItem $kitReal -File | Where-Object { $nombresZip -contains $_.Name })) { if ((Get-FileHash $f.FullName).Hash -ne (Get-FileHash (Join-Path $real $f.Name)).Hash) { $difs += $f.Name } }
   Ok ($difs.Count -eq 0) ("1j) cada archivo instalado es identico al del paquete " + ($difs -join ", "))
   Ok (-not (Test-Path "$real\iconos\reparar.ico")) "1k) el actualizador v2 (el viejo) no corre el paso 25: los ajustes quedan para la proxima corrida del v3"
   Detener-Pruebas $real
