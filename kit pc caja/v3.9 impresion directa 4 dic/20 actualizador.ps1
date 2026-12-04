@@ -362,7 +362,7 @@ function Ajustes-De-Version {
   }
   try {
     Log ("Ajustes de la version " + $act.version + ": se corre el paso 25")
-    $args2 = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $s, "-Silencioso")
+    $args2 = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ("`"" + $s + "`""), "-Silencioso")
     if ($Prueba) { $args2 += "-Prueba"; $args2 += "-Raiz"; $args2 += $Raiz }
     $p = Start-Process -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList $args2 -WindowStyle Hidden -PassThru
     if (-not $p.WaitForExit(600000)) { try { $p.Kill() } catch { $null = 1 }; Log "El paso 25 tardo mas de 10 minutos y se detuvo"; return }
