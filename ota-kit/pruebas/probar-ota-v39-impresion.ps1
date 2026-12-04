@@ -107,10 +107,10 @@ try {
   $cod = Correr $real (Join-Path $srvA "manifiesto.json") @("-AhoraUtc", $FueraDeVentana) "caja-pollos" "120"
   $c1 = Cfg-De $real
   Ok ($c1.version -eq "3.8 dominios 27nov") ("1c) a las 09:00 CR sin -Arranque NO instala (version " + $c1.version + ")")
-  # con -Arranque (tarea al encender): instala aunque sea de dia
-  $cod = Correr $real (Join-Path $srvA "manifiesto.json") @("-Arranque", "-AhoraUtc", $FueraDeVentana) "caja-pollos" "120"
+  # la v3.8 instalada (actualizador v2) no conoce -Arranque: esta primera vez entra con -Ahora (en la PC real la dispara la ventana de la madrugada o Emil)
+  $cod = Correr $real (Join-Path $srvA "manifiesto.json") @("-Ahora", "-AhoraUtc", $FueraDeVentana) "caja-pollos" "120"
   $c2 = Cfg-De $real
-  Ok ($c2.version -eq "3.9 impresion directa 4dic") ("1d) con -Arranque (PC recien encendida) SI instala la v3.9 por el aire (version " + $c2.version + ")")
+  Ok ($c2.version -eq "3.9 impresion directa 4dic") ("1d) con -Ahora instala la v3.9 por el aire (la primera vez, con el actualizador v2) (version " + $c2.version + ")")
   Ok ((Estado-De $real).ultimo_resultado -eq "ok") ("1e) la comprobacion de salud con el kit real dio ok (" + (Estado-De $real).ultimo_resultado + " / " + (Estado-De $real).ultimo_mensaje + ")")
   Ok ((Test-Path "$real\25 ajustes de version.ps1") -and (Test-Path "$real\cargas indice.txt") -and (@(Get-ChildItem $real -Filter "carga 0*.txt").Count -eq 6)) "1f) llegaron el paso 25, el indice y las 6 cargas de texto"
   Ok ((Tiene-Usuarios "$real\25 ajustes de version.ps1") -and (Tiene-Usuarios "$real\carga 01 aonposdrv6.dll.txt")) "1g) son legibles para la cuenta de la caja (permisos heredados)"
@@ -133,10 +133,22 @@ try {
   Ok ($n25 -eq 1) ("1p) los ajustes no se repiten en la tercera corrida (veces que corrio el paso 25: " + $n25 + ")")
   Detener-Pruebas $real
 
-  # ---------- 2) Vuelta atras por el aire: la v3.8 reemitida como serie 40 ----------
-  Dice "2) Vuelta atras: la v3.8 reemitida con serie 40"
+  # ---------- 1q) Con el actualizador v3: de dia solo instala con -Arranque (tarea al encender) ----------
+  Dice "1q) Actualizador v3: una serie 41 de dia, con y sin -Arranque"
+  $k41 = Join-Path $base "kit-41"; if (Test-Path $k41) { Remove-Item $k41 -Recurse -Force }; Copy-Item $kitReal $k41 -Recurse
+  [IO.File]::WriteAllText("$k41\ota serie.ps1", ([IO.File]::ReadAllText("$k41\ota serie.ps1") -replace '\$OtaSerie = 39', '$OtaSerie = 41'), (New-Object Text.UTF8Encoding($true)))
+  [IO.File]::WriteAllText("$k41\config.ps1", ([IO.File]::ReadAllText("$k41\config.ps1") -replace '3\.9 impresion directa 4dic', '3.9 prueba 41'), (New-Object Text.UTF8Encoding($true)))
+  $srvC = Join-Path $base "srvC"; Servidor $srvC $k41 "caja-pollos"
+  $cod = Correr $real (Join-Path $srvC "manifiesto.json") @("-AhoraUtc", $FueraDeVentana) "caja-pollos" "120"
+  Ok ((Cfg-De $real).version -eq "3.9 impresion directa 4dic") "1q-a) a las 09:00 CR sin -Arranque no instala la serie 41"
+  $cod = Correr $real (Join-Path $srvC "manifiesto.json") @("-Arranque", "-AhoraUtc", $FueraDeVentana) "caja-pollos" "120"
+  Ok ((Cfg-De $real).version -eq "3.9 prueba 41") "1q-b) con -Arranque (PC recien encendida) SI la instala"
+  Detener-Pruebas $real
+
+  # ---------- 2) Vuelta atras por el aire: la v3.8 reemitida como serie 42 ----------
+  Dice "2) Vuelta atras: la v3.8 reemitida con serie 42"
   $k38r = Join-Path $base "kit-38-reemitido"; if (Test-Path $k38r) { Remove-Item $k38r -Recurse -Force }; Copy-Item $kit38 $k38r -Recurse
-  [IO.File]::WriteAllText("$k38r\ota serie.ps1", ([IO.File]::ReadAllText("$k38r\ota serie.ps1") -replace '\$OtaSerie = 38', '$OtaSerie = 40'), (New-Object Text.UTF8Encoding($true)))
+  [IO.File]::WriteAllText("$k38r\ota serie.ps1", ([IO.File]::ReadAllText("$k38r\ota serie.ps1") -replace '\$OtaSerie = 38', '$OtaSerie = 42'), (New-Object Text.UTF8Encoding($true)))
   $srvB = Join-Path $base "srvB"; Servidor $srvB $k38r "caja-pollos"
   $cod = Correr $real (Join-Path $srvB "manifiesto.json") @("-Arranque", "-AhoraUtc", $FueraDeVentana) "caja-pollos" "120"
   $c3 = Cfg-De $real
