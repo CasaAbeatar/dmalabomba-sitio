@@ -96,7 +96,7 @@ def main():
         stage = os.path.join(tmp, "kit")
         os.makedirs(stage)
         for n in os.listdir(kit):
-            if os.path.isfile(os.path.join(kit, n)) and os.path.splitext(n)[1].lower() in (".ps1", ".bat"):
+            if os.path.isfile(os.path.join(kit, n)) and (os.path.splitext(n)[1].lower() in (".ps1", ".bat") or n == "cargas indice.txt" or re.match(r"^carga \d\d [A-Za-z0-9._-]+\.txt$", n)):   # v3.9: el controlador y los iconos viajan como cargas de texto
                 shutil.copyfile(os.path.join(kit, n), os.path.join(stage, n))
         contenido = ("﻿" + CABECERA + linea + "\r\n").encode("utf-8")
         open(os.path.join(stage, NOMBRE_CLAVE), "wb").write(contenido)
