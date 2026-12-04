@@ -114,10 +114,11 @@ Ok ($rec2 -and ([BitConverter]::ToString($rec2) -eq "1B-70-00-19-FA")) ("   el p
 Dice "5) Servidor local (servidor publicidad.ps1): /impresora, /imprimir, /caja"
 $salidaAgente = "C:\kit-i\salida-agente.bin"; Remove-Item $salidaAgente -Force -ErrorAction SilentlyContinue
 $env:KIT_IMPRESORA_ARCHIVO = $salidaAgente
-$srv = Start-Process -FilePath $ps -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "$k\servidor publicidad.ps1") -WindowStyle Hidden -PassThru
+$srv = Start-Process -FilePath $ps -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ('"' + $k + '\servidor publicidad.ps1"')) -WindowStyle Hidden -PassThru
 $arriba = $false
 for ($i = 0; $i -lt 30; $i++) { Start-Sleep -Seconds 1; try { $r = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$PuertoPublicidad/salud" -TimeoutSec 3; if ($r.Content -eq "ok") { $arriba = $true; break } } catch { $null = 1 } }
 Ok $arriba "   el servidor arranca y contesta /salud"
+if (-not $arriba) { foreach ($lg in @("C:\PantallaCliente\datos\arranque.txt", "$env:TEMP\arranque.txt")) { if (Test-Path $lg) { Dice ("   --- " + $lg); Get-Content $lg -Tail 15 | ForEach-Object { Dice ("   " + $_) } } } }
 function Pedir($metodo, $ruta, $origen, $cuerpo) {
   $h = @{}; if ($origen) { $h["Origin"] = $origen }
   try {
