@@ -1,0 +1,13 @@
+name: Diagnostico del controlador AON
+on:
+  workflow_dispatch:
+  push:
+    branches: [kit-hardware-4dic]
+    paths: ['diag/**', '.github/workflows/diag-driver.yml']
+jobs:
+  d:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: ./diag/driver.ps1
