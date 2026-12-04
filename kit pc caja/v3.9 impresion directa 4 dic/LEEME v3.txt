@@ -1,4 +1,21 @@
-﻿KIT v3.9 (28 nov 2026, RESPALDO ANTE FALLAS DEL DNS DE LA RED sobre la v3.8 del 27 nov; probado en Windows real por GitHub Actions; falta confirmar en la PC de Pollos; NO PUBLICADO por el OTA hasta que Emil lo decida)
+﻿KIT v3.9 "IMPRESION DIRECTA" (4 dic 2026): paquete de hardware de la caja (impresora AON PR-255 y caja de dinero CDK-58BR) + todo lo de la v3.8 y del respaldo ante fallas del DNS (28 nov, ya fusionado aqui).
+Probado en Windows real por GitHub Actions (PowerShell 5.1): sintaxis de todos los scripts, cargas de texto, pasos 22 a 25, cola de Windows en modo RAW, servidor local de impresion, actualizacion en el aire desde la v3.8, vuelta atras, tarea al encender y las pruebas de DNS y regresion de la v3.9 anterior.
+LIMITE: el controlador AON PR-255 sin firma no se puede registrar en el Windows Server de pruebas; se comprobo en la PC real de Pollos el 4 dic 2026 (ver el Libro: kit.impresora_pr255_problemas_y_soluciones_4dic).
+
+QUE TRAE (en orden de la PC de caja)
+1) IMPRESION DIRECTA ESC/POS. El facturador convierte el tiquete a ESC/POS y lo manda a http://127.0.0.1:8766/imprimir (servidor local "servidor publicidad.ps1", "funciones impresion.ps1"); el kit lo escribe en la cola de Windows en modo RAW: el papel sale del largo del contenido, la impresora corta sola, sin encabezado ni pie de Chrome. Si el servidor falta o falla, el facturador imprime como antes por el navegador. Solo acepta POST de las paginas de La Bomba, hasta 512 KB.
+2) CAJA DE DINERO. El pulso ESC p 0 25 250 sale por la impresora: se abre una vez por venta en efectivo (no en notas), con cada vale de entrada o salida; no en apertura, cierre ni reimpresion.
+3) PASO 22 impresora y caja de dinero: registra el controlador AON PR-255 (AddPrinterDriverEx con las DLL originales; el INF de AON tiene un error de fabrica y no se usa), pone la cola como AON PR-255, la deja unica y predeterminada, Chrome sin encabezado ni pie.
+4) PASO 23 avisos de administrador: el administrador aprueba solo (ConsentPromptBehaviorAdmin=0); UAC sigue encendido y la cajera sigue sin poder instalar.
+5) PASO 24 iconos del negocio: Facturador (Soda o Pollos) y Reparar con su icono.
+6) PASO 25 ajustes de version: lo corre el actualizador en el aire con permisos de sistema despues de instalar una version: reconstruye controlador e iconos y repite los pasos 22 a 24. Anota datos\ajustes-version.json (hasta 3 intentos por version).
+7) CARGAS DE TEXTO: el actualizador solo admite .ps1, .bat y .txt; el controlador y los iconos viajan como "carga NN nombre.txt" en base64 con su huella SHA-256 en "cargas indice.txt" (dentro del paquete firmado). Solo se escriben rutas conocidas (.dll .dat .ico).
+8) ACTUALIZADOR v3 + TAREA AL ENCENDER: nueva tarea "La Bomba Kit - Actualizador al encender" (5 minutos despues de encender la PC, cada 10 minutos durante 40, con -Arranque) por si apagan la PC de noche y la ventana de las 03:00 nunca corre.
+9) Pasos opcionales de DNS: 26 dns publico.ps1 (antes 22 en la v3.9 de DNS), FIJAR DNS PUBLICO.bat y RESTAURAR DNS.bat.
+
+PRIMERA VEZ EN UNA PC CON LA v3.8: llega por el aire; el actualizador v2 solo copia los archivos; el actualizador v3 (siguiente corrida) corre el paso 25. Para adelantarlo, un administrador puede correr "20 actualizador.ps1 -Ahora".
+
+VERSION ANTERIOR (conservada abajo): KIT v3.9 (28 nov 2026, RESPALDO ANTE FALLAS DEL DNS DE LA RED sobre la v3.8 del 27 nov; probado en Windows real por GitHub Actions; falta confirmar en la PC de Pollos; NO PUBLICADO por el OTA hasta que Emil lo decida)
 
 CAMBIOS DE LA v3.9 (28 nov, por la falla real del DNS de la red en la caja de Pollos). Conserva TODO lo de la v3.8, la v3.7 y la v3.6 (actualizador con dos origenes, contingencia, permisos, pantallas, publicidad, control remoto, sesion).
 Lo que paso: el DNS de la red de la tienda contesto NXDOMAIN para facturacion.dmalabomba.com (con el SOA de una zona vieja, dns.jomax.net) mientras los DNS publicos (1.1.1.1, 8.8.8.8) lo resolvian bien. Facebook y Supabase si resolvian. La v3.8 mostro su pantalla de contingencia y reintento por el mismo DNS que fallaba, sin otra ruta.
