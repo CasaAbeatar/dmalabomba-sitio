@@ -1,0 +1,21 @@
+name: Prueba del kit v3.9 (impresora, caja de dinero y actualizacion) en Windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [kit-hardware-4dic]
+    paths: ['kit pc caja/v3.9 impresion*/**', 'ota-kit/**', 'pruebas windows/**', '.github/workflows/prueba-kit-impresion.yml']
+jobs:
+  impresion:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cargas, controlador AON, pasos 22 a 25, cola RAW y servidor local de impresion (Windows PowerShell 5.1, administrador)
+        shell: powershell
+        working-directory: pruebas windows
+        run: ./"probar kit v3.9 impresion.ps1"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resultados-impresion
+          path: pruebas windows/resultados

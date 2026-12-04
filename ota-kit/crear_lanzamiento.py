@@ -29,8 +29,10 @@ def main():
     serie = int(re.search(r'\$OtaSerie\s*=\s*(\d+)', open(os.path.join(kit, "ota serie.ps1"), encoding="utf-8-sig").read()).group(1))
     # v4.0: ademas de .ps1 y .bat viaja "orden clave publica.txt" (la llave PUBLICA de las ordenes firmadas; los actualizadores 3.7 en adelante aceptan .txt). Solo ese archivo por nombre:
     # los kits anteriores no lo tienen, asi que sus paquetes (series 37 a 39) salen byte por byte igual que antes.
-    TXT_PERMITIDOS = ("orden clave publica.txt",)
-    nombres = sorted(n for n in os.listdir(kit) if os.path.isfile(os.path.join(kit, n)) and (os.path.splitext(n)[1].lower() in (".ps1", ".bat") or n in TXT_PERMITIDOS))
+    # v3.9: ademas viajan "cargas indice.txt" y "carga NN nombre.txt" (controlador de la impresora e iconos en base64; el actualizador solo admite .ps1, .bat y .txt).
+    TXT_PERMITIDOS = ("orden clave publica.txt", "cargas indice.txt")
+    es_carga = lambda n: bool(re.match(r"^carga \d\d [A-Za-z0-9._-]+\.txt$", n))
+    nombres = sorted(n for n in os.listdir(kit) if os.path.isfile(os.path.join(kit, n)) and (os.path.splitext(n)[1].lower() in (".ps1", ".bat") or n in TXT_PERMITIDOS or es_carga(n)))
     os.makedirs(os.path.join(a.salida, "paquetes"), exist_ok=True)
     zpath = os.path.join(a.salida, "paquetes", "kit-%d.zip" % serie)
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
