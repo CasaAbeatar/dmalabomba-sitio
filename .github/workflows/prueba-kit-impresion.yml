@@ -44,6 +44,7 @@ jobs:
           npm init -y | Out-Null
           npm i playwright@1.49.1 | Out-Null
       - name: Respaldo DNS (prueba de la v3.9 DNS aplicada al kit fusionado, con un DNS falso)
+        timeout-minutes: 20
         shell: powershell
         working-directory: pruebas windows
         run: |
