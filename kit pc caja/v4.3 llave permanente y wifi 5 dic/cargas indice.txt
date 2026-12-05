@@ -1,0 +1,8 @@
+carga 01 aonposdrv6.dll.txt|controlador AON PR-255\amd64\aonposdrv6.dll|8e9a8822f624f6d07c5206f0d7c689613716652d3727d7887f3c7ccea18eb78b
+carga 02 aonposdrv6ui.dll.txt|controlador AON PR-255\amd64\aonposdrv6ui.dll|46651c4d0b8cba3e417c587c6fb5637c7219fd47ada860f836206ed438cc155e
+carga 03 aonposdrv6.dat.txt|controlador AON PR-255\dat\aonposdrv6.dat|8628a473c136fa138a4c625bdfb738aff6aa7f1d3d5935c50e2eaf94e6acf281
+carga 04 facturador-soda.ico.txt|iconos\facturador-soda.ico|dbf815662938469746a1f738c656cf70415e86370654ccde71fa8a9fc443abdd
+carga 05 facturador-pollos.ico.txt|iconos\facturador-pollos.ico|23427c53731de5b09276f1edb7a4487860122714d9283e8dae84617db30488cf
+carga 06 reparar.ico.txt|iconos\reparar.ico|328889bb7e70f6ab76d4d2c845108456e6ef6965c9e2bb6f547fdff435593c1b
+carga 07 control-remoto.ico.txt|iconos\control-remoto.ico|5d755b055a7693e9fadf48f70caf7853dba758f5af7beb343e31d70819657ace
+carga 08 actualizar-kit.ico.txt|iconos\actualizar-kit.ico|7b76e7d6e0214d82bd9bb67fd13db633b55aa256e66198b27151667e3745eccb

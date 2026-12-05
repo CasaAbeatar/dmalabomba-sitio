@@ -1,0 +1,35 @@
+name: Prueba del kit v4.3 (llave permanente, actualizar kit y WiFi estable) en Windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [kit-ota-v43]
+    paths: ['kit pc caja/v4.3*/**', 'pruebas windows/probar kit v4.3*', '.github/workflows/prueba-kit-v43.yml']
+jobs:
+  nuevo:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lo nuevo de la v4.3 - respaldo permanente de la llave, paso 29 WiFi, icono Actualizar kit, ajustes de version y lista de archivos (Windows PowerShell 5.1)
+        shell: powershell
+        working-directory: pruebas windows
+        run: ./"probar kit v4.3.ps1"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resultados-nuevo-v43
+          path: pruebas windows/resultados
+  regresion:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Regresion - la prueba completa del kit anterior aplicada a la v4.3 (todo lo anterior debe seguir igual)
+        shell: powershell
+        working-directory: pruebas windows
+        run: ./"probar kit v4.3 regresion.ps1"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resultados-regresion-v43
+          path: pruebas windows/resultados
