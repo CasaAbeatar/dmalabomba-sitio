@@ -99,6 +99,8 @@ button.marca{min-height:48px;min-width:44px;appearance:none;background:none;bord
 .cabecera:not([data-vista=inicio]) .cab-fila{grid-template-columns:auto auto 1fr auto auto;grid-template-areas:'volver titulo estado anular menu'}
 .cabecera[data-vista=sub] .cab-fila{grid-template-columns:auto auto auto 1fr auto auto;grid-template-areas:'volver inicio titulo estado anular menu'}
 .cabecera[data-vista=inicio] .estado-turno{display:none} /* el inicio ya dice si la caja está abierta */
+.cabecera[data-vista=facturar] .estado-turno.abierto{display:none} /* 13 dic 2026: dentro de la caja, «Caja abierta desde…» sobra; solo se ve si la caja está cerrada */
+.cabecera[data-vista=inicio] .btn.cab-anular,.cabecera[data-vista=admin] .btn.cab-anular{display:none} /* 13 dic 2026: en el inicio «Anular y reimprimir» ya está como tarjeta o en el menú */
 .marca{display:flex;align-items:center;gap:.6rem;font-weight:700}
 .marca img{height:36px;width:auto;display:block}
 .cab-titulo{margin:0;font-size:1.5rem;font-weight:700;letter-spacing:-.01em;line-height:1.1;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}

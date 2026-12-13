@@ -162,8 +162,7 @@ function bloqueVentas(d, { alVer, nota } = {}) {
     textoOtrosTurnos(d),
     nota || null,
     d.preciosCambiados > 0 ? h('p.precios-cambiados', textoPreciosCambiados(d)) : null,
-    d.tarifasDistintas > 0 ? h('p.precios-cambiados', textoTarifasDistintas(d)) : null,
-    h('p.tenue-linea', 'Solo el efectivo se cuenta a mano. Tarjeta, SINPE Móvil y transferencia los suma el sistema con cada cobro.'));
+    d.tarifasDistintas > 0 ? h('p.precios-cambiados', textoTarifasDistintas(d)) : null);
 }
 
 // Resumen para la pantalla
@@ -343,7 +342,6 @@ export default {
       if (!vivo) return;
       soltarZona();
       contenedor.replaceChildren(
-        h('p.tenue.mt-intro', nombreLocal(soc) + '. Un turno no es el día: empieza cuando se abre la caja y termina cuando se cierra, aunque cruce la medianoche.'),
         final ? seccionFinal() : (turnoVisto && est ? seccionActual() : seccionSinTurno()),
         seccionInformes(),
         seccionHistorial());
@@ -376,7 +374,7 @@ export default {
       });
       return h('section.col',
         h('h2', 'La caja está cerrada'),
-        h('p.tenue', 'No hay un turno abierto en ' + nombreLocal(soc) + '. Para vender hay que abrir la caja: escriba el efectivo con que empieza.'),
+        h('p.tenue', 'Para vender, escriba el efectivo con que empieza y ábrala.'),
         form.el);
     }
 
@@ -467,10 +465,10 @@ export default {
           calcSlot,
           h('div.mt-efectivo',
             h('h4', 'Dinero que entra o sale de la caja'),
-            h('p.tenue-linea', 'Anote aquí el dinero que entra o sale y no es una venta ni un vuelto: sencillo, pago a un proveedor, compra de hielo. Si se devuelve dinero por una nota de crédito, no lo anote aquí: el sistema ya lo descuenta.'),
+            h('p.tenue-linea', 'Para dinero que no es venta ni vuelto: sencillo, pago a un proveedor, compra de hielo. Las devoluciones con nota de crédito no se anotan aquí.'),
             zona.el),
           h('div.contado-caja',
-            h('label.etq', 'Efectivo que hay en la caja ahora (₡)', h('small', 'Cuente los billetes y monedas y escriba el total.'), inp),
+            h('label.etq', 'Efectivo que hay en la caja ahora (₡)', inp),
             difBox)),
         h('label.etq', 'Notas del cierre (opcional)', txtNotas, contador),
         err,

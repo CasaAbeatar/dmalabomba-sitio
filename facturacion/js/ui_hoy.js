@@ -12,18 +12,16 @@ export function pantallaHoy(app, { alAbrir, alCerrarCaja, alAbrirCaja, abrirAten
   const fecha = new Intl.DateTimeFormat('es-CR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Costa_Rica' }).format(new Date());
   const nombre = String(app.nombreVisible || app.ctx?.nombre || app.usuario || '').split(' ')[0];
   const cifra = (et, valor, nota) => h('div.hoy-cifra', h('span.hoy-et', et), h('strong.hoy-valor', valor), h('small.tenue', nota || ' '));
-  const vV = h('strong.hoy-valor', '…'), vN = h('strong.hoy-valor', '…'), vD = h('strong.hoy-valor', '…');
+  const vV = h('strong.hoy-valor', '…'), vN = h('strong.hoy-valor', '…');
   const cifras = h('div.hoy-cifras', { 'aria-live': 'polite' },
     h('div.hoy-cifra', h('span.hoy-et', 'Ventas de hoy'), vV, h('small.tenue', 'sin IVA ni propinas')),
-    h('div.hoy-cifra', h('span.hoy-et', 'Facturas y tiquetes'), vN, h('small.tenue', 'vigentes hoy')),
-    h('div.hoy-cifra', h('span.hoy-et', 'Documentos emitidos'), vD, h('small.tenue', 'incluye anulados')));
+    h('div.hoy-cifra', h('span.hoy-et', 'Facturas y tiquetes'), vN, h('small.tenue', 'vigentes hoy')));
   const hoy = hoyCR();
   listados2(app.soc.id, hoy, hoy).then((r) => {
     const x = (r && (r.resumen || r)) || {};
     vV.textContent = money(Number(x.ventas_netas || 0));
     vN.textContent = String(x.vigentes_n ?? 0);
-    vD.textContent = String(x.docs_emitidos ?? 0);
-  }).catch(() => { vV.textContent = vN.textContent = vD.textContent = '—'; });
+  }).catch(() => { vV.textContent = vN.textContent = '—'; });
 
   if (esDixia(app)) {
     // Perfil de Dixia (19 nov 2026): el mismo aspecto visual que el de las cajeras (tarjetas grandes con dibujo), con lo de hoy resumido en una franja.
@@ -50,18 +48,20 @@ export function pantallaHoy(app, { alAbrir, alCerrarCaja, alAbrirCaja, abrirAten
 
   // Lo que pide atención, resumido: las insignias de los módulos (las mismas de siempre). El detalle completo vive en la columna «Requiere atención».
   const cuerpoAtn = h('div.hoy-atn');
+  let secAtn = null;
   const pintarAtn = () => {
     const pend = modulosDe('admin', app).filter((m) => m.id !== 'recurrentes').map((m) => ({ m, i: insigniaDe(m, app) })).filter((x) => x.i).sort((a, b) => (b.i.urgente ? 1 : 0) - (a.i.urgente ? 1 : 0));
     cuerpoAtn.replaceChildren(pend.length ? h('div.hoy-pend', pend.map(({ m, i }) => h('button.hoy-pend-item' + (i.urgente ? '.urgente' : ''), { type: 'button', onclick: () => alAbrir(m) }, h('b', m.titulo), h('span', i.texto)))) : h('p.tenue', 'Nada pendiente por ahora.'));
+    if (secAtn) secAtn.hidden = !pend.length; // 13 dic 2026: si no hay nada pendiente, la sección no se muestra
   };
   pintarAtn();
   // los datos llegan después de pintar: se vuelve a escribir mientras esta pantalla esté a la vista
   const ev = ['app:alertas', 'app:alertas-cambio', 'app:alertas-hacienda-cambio', 'app:atencion'];
   const alCambiar = () => { if (!cuerpoAtn.isConnected) { ev.forEach((e) => document.removeEventListener(e, alCambiar)); return; } pintarAtn(); };
   ev.forEach((e) => document.addEventListener(e, alCambiar));
-  const atencion = h('section.hoy-sec', h('h2', 'Lo que pide su atención'), cuerpoAtn,
-    h('button.btn.suave.hoy-ver-atn', { type: 'button', onclick: abrirAtencion }, 'Ver todo en «Atención»'));
+  const atencion = secAtn = h('section.hoy-sec', h('h2', 'Lo que pide su atención'), cuerpoAtn); // 13 dic 2026: se quitó «Ver todo en Atención» (el botón «Atención» y la columna ya lo hacen)
+  pintarAtn();
 
   return h('div.inicio.hoy', h('header.hoy-cab', h('h1', saludo() + (nombre ? ', ' + nombre : '')), h('p.tenue', fecha.charAt(0).toUpperCase() + fecha.slice(1))),
-    caja, cifras, h('section.hoy-sec', h('h2', 'Vender'), accesos), atencion);
+    caja, cifras, h('section.hoy-sec.hoy-vender', h('h2', 'Vender'), accesos), atencion);
 }

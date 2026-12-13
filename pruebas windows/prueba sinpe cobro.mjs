@@ -190,7 +190,7 @@ const cobrarYa = async (pag) => {
   return Date.now() - t0;
 };
 const cerrarExito = async (pag) => {
-  await pag.getByRole('button', { name: 'Listo, cerrar' }).click();
+  await pag.getByRole('button', { name: 'Cerrar', exact: true }).click();
   try { await esperar(pag, () => !document.querySelector('.modal-fondo'), 6000); }
   catch { const t = await modalTxt(pag); await pag.screenshot({ path: path.join(salida, 'cobro modal que no cierra.png') }); throw new Error('Después de «Listo, cerrar» sigue una ventana abierta: ' + t.replace(/\n/g, ' | ').slice(0, 300)); }
   await pag.waitForTimeout(300);
@@ -213,12 +213,12 @@ try {
 
     // 1. Abrir caja
     await abrirCaja(pag);
-    anotar('[A] Abrir caja con el usuario de caja de la empresa de pruebas', !!mundo.turno && /Caja abierta/.test(await pag.evaluate(() => document.body.innerText)));
+    anotar('[A] Abrir caja con el usuario de caja de la empresa de pruebas', !!mundo.turno && /Buscar producto/.test(await pag.evaluate(() => document.body.innerText))); // 13 dic 2026: el rótulo «Caja abierta desde…» ya no se muestra dentro de la caja
     anotar('[A] La pastilla «Ver SINPE» está en la caja y la caja no escribe «null»', await pag.locator('text=Ver SINPE').count() > 0 && sinNull(await pag.evaluate(() => document.body.innerText)));
     // 1b. La lista flotante de la caja (esquina)
     await pag.getByText('Ver SINPE', { exact: true }).first().click(); await pag.waitForSelector('.sinpe-fila', { timeout: 8000 });
     const flot = await pag.evaluate(() => document.body.innerText);
-    anotar('[A] Lista flotante: muestra los SINPE y el indicador del teléfono, sin «null»', /Teléfono de SINPE conectado/.test(flot) && /ARAICA LARIOS/.test(flot) && sinNull(flot));
+    anotar('[A] Lista flotante: muestra los SINPE, sin «null» y sin repetir «Teléfono de SINPE conectado» (solo se avisa si falla la señal)', !/Teléfono de SINPE conectado/.test(flot) && /ARAICA LARIOS/.test(flot) && sinNull(flot));
     await pag.screenshot({ path: path.join(salida, 'cobro A 1 lista flotante escritorio.png') });
     await pag.keyboard.press('Escape'); await pag.waitForTimeout(400);
     if (await pag.locator('.sinpe-fila').count()) { const x = pag.getByRole('button', { name: /Volver|Cerrar|✕|×/ }).last(); await x.click({ timeout: 2000 }).catch(() => {}); }
@@ -451,6 +451,7 @@ try {
     const c = await sesion({ ancho: 1366, alto: 768 });
     await c.pag.waitForTimeout(1200);
     const txt0 = await c.pag.evaluate(() => document.body.innerText);
+    await c.pag.screenshot({ path: path.join(salida, 'cobro E 1 inicio cajera escritorio.png') });
     anotar('[E] Cajera: ni «Caja para mí» ni «Pagos SINPE» aparecen en la pantalla', !/Caja para m/i.test(txt0) && !/Pagos SINPE/.test(txt0), txt0.replace(/\s+/g, ' ').slice(0, 100));
     for (const ruta of ['caja-para-mi', 'admin/caja-para-mi', 'sinpe_caja']) {
       await c.pag.evaluate((r) => { location.hash = r; }, ruta); await c.pag.waitForTimeout(700);

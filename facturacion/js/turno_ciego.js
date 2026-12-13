@@ -60,7 +60,6 @@ export async function montarCajera(root, app) {
     if (!vivo) return;
     soltar();
     contenedor.replaceChildren(
-      h('p.tenue.mt-intro', nombreLocal(soc) + '. Un turno empieza cuando se abre la caja y termina cuando se cierra, aunque cruce la medianoche.'),
       final ? seccionFinal() : (turnoVisto && est ? seccionAbierta() : seccionSinTurno()));
   }
 
@@ -75,7 +74,7 @@ export async function montarCajera(root, app) {
       } });
     return h('section.col',
       h('h2', 'La caja está cerrada'),
-      h('p.tenue', 'No hay un turno abierto en ' + nombreLocal(soc) + '. Para vender hay que abrir la caja: escriba el efectivo con que empieza.'),
+      h('p.tenue', 'Para vender, escriba el efectivo con que empieza y ábrala.'),
       form.el);
   }
 
@@ -154,13 +153,13 @@ export async function montarCajera(root, app) {
       avisoAbiertas,
       h('div.tarjeta',
         h('h3', 'Dinero que entra o sale de la caja'),
-        h('p.tenue-linea', 'Anote aquí el dinero que entra o sale y no es una venta ni un vuelto: sencillo, pago a un proveedor, compra de hielo. Cada anotación imprime un vale.'),
+        h('p.tenue-linea', 'Para dinero que no es venta ni vuelto: sencillo, pago a un proveedor, compra de hielo. Cada anotación imprime un vale.'),
         zona.el,
         slotMov),
       h('div.tarjeta',
         h('h3', 'Cerrar la caja'),
         h('div.contado-caja',
-          h('label.etq', 'Efectivo que hay en la caja ahora (₡)', h('small', 'Cuente los billetes y monedas y escriba el total.'), inp))),
+          h('label.etq', 'Efectivo que hay en la caja ahora (₡)', inp))),
       h('label.etq', 'Notas del cierre (opcional)', txtNotas),
       err,
       h('div.fila', btn,

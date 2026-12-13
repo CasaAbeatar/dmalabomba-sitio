@@ -466,7 +466,7 @@ export default {
       const borrar = h('button.btn', { type: 'button', hidden: true, onclick: () => { limpiar(); inp.focus(); } }, 'Borrar búsqueda');
       const lista = h('div.resultados', { role: 'listbox', 'aria-label': 'Resultados', hidden: true });
       const el = h('div.buscador-caja' + (enLinea ? '.en-linea' : ''),
-        h('label.etq', { for: id }, h('span.rotulo', h('span', 'Buscar producto'), h('small', 'Escriba parte del nombre en cualquier orden (ej. ham dob) o el código de 6 dígitos')),
+        h('label.etq', { for: id }, h('span.rotulo', h('span', 'Buscar producto')),
           h('span.buscador-fila', inp, borrar)),
         lista);
       function marcar() { [...lista.querySelectorAll('.res-item')].forEach((b, i) => b.setAttribute('aria-selected', String(i === sel))); lista.querySelector('.res-item[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }); }
@@ -1537,9 +1537,10 @@ export default {
         editEl.hidden = false; iNom.focus();
       }
       function pintarCliente() {
-        docTxt.textContent = 'Documento: ' + (cliente ? TIPOS_DOC['01'] : TIPOS_DOC['04'] + ' (sin cliente)');
-        cliTxt.textContent = cliente ? 'Cliente: ' + nombrePropio(cliente.nombre) + ' · ' + cliente.identificacion : '¿El cliente necesita factura a su nombre? Elíjalo aquí antes de cobrar.';
-        docLinea.textContent = cliente ? 'Se emite: ' + TIPOS_DOC['01'] + ' a nombre de ' + nombrePropio(cliente.nombre) : 'Se emite: ' + TIPOS_DOC['04'] + ', sin cliente';
+        docTxt.textContent = cliente ? TIPOS_DOC['01'] : TIPOS_DOC['04'] + ' (sin cliente)';
+        cliTxt.textContent = cliente ? nombrePropio(cliente.nombre) + ' · ' + cliente.identificacion : ''; cliTxt.hidden = !cliente;
+        // 13 dic 2026: sin cliente (tiquete, lo normal) la línea fija no se muestra; con cliente sí, para que se vea siempre a nombre de quién sale la factura
+        docLinea.hidden = false; docLinea.textContent = cliente ? 'Se emite factura a nombre de ' + nombrePropio(cliente.nombre) : 'Se emite tiquete electrónico (sin cliente)';
         btnElegir.textContent = cliente ? 'Cambiar cliente' : 'Elegir cliente (factura)';
         btnQuitarCli.hidden = !cliente;
         btnEditar.hidden = !cliente; if (!cliente) { editEl.hidden = true; editEl.replaceChildren(); }
@@ -1949,7 +1950,8 @@ export default {
       let abierto = true;
       const chip = h('span.chip');
       const msgEstado = h('p.tenue-linea');
-      const impEstado = h('p.tenue-linea', { role: 'status' });
+      const estadoBox = h('div.estado-caja', chip);
+      const impEstado = h('p.tenue-linea', { role: 'status', hidden: true });
       // Los textos salen de describirCobro (describirEstado de util.js más el caso «aceptado con aviso»): nunca dicen que algo "ya está" si la base no lo sabe
       const pintarEstado = (c) => {
         const d = describirCobro(c.estado, c.mensaje);
@@ -1957,22 +1959,26 @@ export default {
         chip.className = 'chip ' + (d.clase === 'ok' ? 'ok' : d.clase === 'mal' ? 'mal' : 'espera');
         msgEstado.className = 'tenue-linea' + (d.clase === 'mal' ? ' msg-mal' : '');
         msgEstado.textContent = d.texto;
+        // 13 dic 2026: el estado de Hacienda solo se muestra si hay algo que hacer (rechazo, error o aceptado con aviso); si todo va normal no se dice nada
+        const importante = d.clase === 'mal' || /con aviso/i.test(d.chip);
+        chip.hidden = msgEstado.hidden = estadoBox.hidden = !importante;
       };
       pintarEstado(comp);
       // Consulta el estado cada 4 segundos hasta que Hacienda responda o se cierre esta ventana
       let dejarDeVigilar = () => {};
       const vigilar = () => { dejarDeVigilar = api.vigilarComprobante(compId, (e) => { if (abierto && vivo) pintarEstado({ estado: e.estado, mensaje: e.mensaje }); }, { cada: 4000, max: 240000 }); };
       async function imprimir(fmt) {
-        impEstado.className = 'tenue-linea'; impEstado.textContent = 'Enviando a la impresora…';
+        impEstado.className = 'tenue-linea';
+        // con la impresión automática el tiquete sale solo y no se comenta; si la cajera tocó «Imprimir» a mano, sí se le dice que está en camino
+        if (aj.auto) { impEstado.textContent = ''; impEstado.hidden = true; } else { impEstado.textContent = 'Enviando a la impresora…'; impEstado.hidden = false; }
         try {
           await (await imp()).imprimirComprobante(compId, { formato: fmt, copias: aj.copias });
           // La página solo sabe que abrió la impresión: no puede saber si la persona la canceló o si salió el papel
           btnReintento.hidden = true;
-          impEstado.textContent = fmt === 'carta'
-            ? 'Se abrió la impresión en hoja carta o PDF (' + aj.copias + (aj.copias === 1 ? ' copia' : ' copias') + ').' + (aj.auto ? '' : ' Si no salió, toque el botón otra vez.')
-            : 'Se abrió la impresión del tiquete (' + aj.copias + (aj.copias === 1 ? ' copia' : ' copias') + ').' + (aj.auto ? '' : ' Si no salió, toque el botón otra vez.');
+          // 13 dic 2026: la impresión normal no se comenta (la cajera ve salir el tiquete); solo se avisa cuando falla o está apagada
+          if (aj.auto) { impEstado.textContent = ''; impEstado.hidden = true; } else { impEstado.textContent = 'Se abrió la impresión. Si no salió, toque el botón otra vez.'; }
         } catch (e) {
-          impEstado.className = 'tenue-linea msg-mal';
+          impEstado.className = 'tenue-linea msg-mal'; impEstado.hidden = false;
           impEstado.textContent = 'No se pudo imprimir: ' + textoDeError(e) + ' Toque «Imprimir otra vez»; si sigue igual, avise a un administrador (Administración, Configuración).';
           btnReintento.hidden = false; // el único caso en que aparece un botón de imprimir en la pantalla de éxito con impresión automática
         }
@@ -1999,14 +2005,14 @@ export default {
         h('div', h('div', (TIPOS_DOC[comp.tipo_doc] || 'Comprobante') + (numeroDoc(comp.consecutivo) ? ' N.° ' + numeroDoc(comp.consecutivo) : '')), h('div.gran', money(comp.total))),
         pagosEl,
         vuelto > 0 ? h('div.vuelto-caja', h('div', 'Entregue de vuelto'), h('div.monto', money(vuelto))) : h('p.tenue-linea', 'Sin vuelto.'),
-        h('div.estado-caja', chip), msgEstado, impEstado,
+        estadoBox, msgEstado, impEstado,
         h('div.botones',
           // Si la impresión automática está apagada (su valor de fábrica en el celular), lo primero es entregar el comprobante: «Imprimir» va primero y destacado, y «Cerrar» pasa a segundo
           ...(aj.auto ? [btnNueva, btnReintento] : [btnImprimir, btnNueva])));
       const mo = modal({ titulo: 'Cobro listo', contenido, ancho: 520, alCerrar: () => { abierto = false; dejarDeVigilar(); if (vivo && buscador && fino()) buscador.inp.focus(); } });
       cerrarM = mo.cerrar;
       if (aj.auto) imprimir(fmtPrincipal);
-      else impEstado.textContent = 'No se imprimió sola (la impresión automática está apagada en Administración, Configuración). Toque «Imprimir ' + nombrePrincipal + '» y ' + (fmtPrincipal === 'carta' ? 'entréguela' : 'entréguelo') + ' al cliente.';
+      else { impEstado.hidden = false; impEstado.textContent = 'No se imprimió sola (la impresión automática está apagada en Administración, Configuración). Toque «Imprimir ' + nombrePrincipal + '» y ' + (fmtPrincipal === 'carta' ? 'entréguela' : 'entréguelo') + ' al cliente.'; }
       vigilar();
     }
 

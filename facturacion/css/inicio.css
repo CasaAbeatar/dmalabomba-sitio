@@ -70,3 +70,7 @@
 .solo-recepcion h1{margin:0;font-size:1.5rem}
 .solo-recepcion p{margin:0;line-height:1.5}
 .admin-pie{margin-top:1.2rem;padding-top:1rem;border-top:1px solid var(--linea);display:flex;justify-content:flex-start}
+
+/* Limpieza 13 dic 2026: las tarjetas del inicio de caja dicen solo el nombre; la explicación larga sobraba */
+.mod-rejilla.principal .mod-desc{display:none}
+.mod-rejilla.principal .mod-tarjeta.bloqueada .mod-desc{display:block} /* la razón del bloqueo («No disponible en esta empresa») sí se muestra */

@@ -58,13 +58,14 @@ export function crearShell({ app, raiz, cab, vista, bandas, ir, subir, cambiarPi
 
   /* ---------- Columna «Requiere atención» ---------- */
   const lista = h('div.rail-lista');
-  const vacio = h('p.rail-vacio', 'Todo al día. Aquí aparece lo que necesite su atención.');
+  const vacio = h('p.rail-vacio', 'Todo al día.');
   bandas.filter(Boolean).forEach((b) => lista.append(b));
   const cuenta = h('span.rail-n', '0');
   const cerrarRail = h('button.btn.chico.rail-x', { type: 'button', onclick: () => abrirRail(false) }, 'Cerrar');
   const rail = h('aside.fx-rail#fx-rail', { 'aria-label': 'Requiere atención' },
-    h('div.rail-cab', h('h2', 'Requiere atención'), cuenta, cerrarRail), h('a.btn.rail-panel', { href: 'https://panel.dmalabomba.com/', target: '_self' }, 'Ir al panel ›'), h('p.rail-ayuda', 'Toque una tarjeta o su botón para resolver cada aviso.'), lista, vacio,
-    h('p.rail-nota', 'Lo que el sistema hace solo (reintentos, respaldos, sondeo de Hacienda) no se muestra aquí.'));
+    h('div.rail-cab', h('h2', 'Requiere atención'), cuenta, cerrarRail), lista, vacio,
+    // 13 dic 2026: se quitaron los dos textos de ayuda; «Ir al panel» queda como enlace discreto al final
+    h('a.rail-panel', { href: 'https://panel.dmalabomba.com/', target: '_self' }, 'Ir al panel ›'));
   const vela = h('div.fx-vela', { hidden: true, onclick: () => abrirRail(false) });
   const btnAtencion = h('button.btn.cab-atencion', { type: 'button', 'aria-controls': 'fx-rail', 'aria-expanded': 'false', onclick: () => abrirRail(!rail.classList.contains('abierto')) }, 'Atención ', h('span.cab-atn'));
   function abrirRail(si) {

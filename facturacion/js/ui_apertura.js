@@ -73,7 +73,7 @@ export function crearFormularioApertura({ api, socId, terminal = 1, local = '', 
   fondo.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) hacer(); } });
 
   const el = h('div.apertura', { role: 'group', 'aria-label': 'Abrir la caja' },
-    h('label.etq', 'Efectivo con que abre la caja (₡)', h('small', 'Cuente los billetes y monedas que hay en la caja y escriba el total.'), fondo),
+    h('label.etq', 'Efectivo con que abre la caja (₡)', fondo),
     lectura,
     err, abrir);
   mostrarLectura();
