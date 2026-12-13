@@ -127,7 +127,7 @@ export async function montarCajera(root, app) {
       catch (e) {
         fallo(esTransitorio(e)
           ? 'No hay conexión para revisar la caja. No se cerró nada. Revise internet y toque «Cerrar caja» otra vez.'
-          : conPunto(textoError(e, 'No se pudo revisar la caja. No se cerró nada. Intente de nuevo; si sigue igual, avise a la persona encargada.')));
+          : conPunto(textoError(e, 'No se pudo revisar la caja. No se cerró nada. Intente de nuevo; si sigue igual, avise a un administrador.')));
       } finally { ocupado(false); }
     });
 
@@ -213,7 +213,7 @@ export async function montarCajera(root, app) {
         if (cerrada) { await terminar(cerrada, true); return; }
         const m = esTransitorio(e)
           ? 'No se pudo cerrar la caja por la conexión. La caja sigue abierta. Revise internet y toque «Cerrar caja» otra vez.'
-          : conPunto('No se pudo cerrar la caja. ' + textoError(e, 'Intente de nuevo; si sigue igual, avise a la persona encargada.')) + ' La caja sigue abierta.';
+          : conPunto('No se pudo cerrar la caja. ' + textoError(e, 'Intente de nuevo; si sigue igual, avise a un administrador.')) + ' La caja sigue abierta.';
         mensaje = m; toast(m, 'error', 9000); pintar();
         return;
       }

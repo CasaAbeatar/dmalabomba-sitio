@@ -79,7 +79,7 @@ export function anularMovimiento(mov) {
             hecho = true; m.cerrar(); toast(entrada ? 'Entrada anulada.' : 'Salida anulada.'); fin(true);
           } catch (e) {
             if (/ya estaba anulada/i.test(e.message || '')) { hecho = true; m.cerrar(); toast('Ese movimiento ya estaba anulado.'); fin(true); return; }
-            err.textContent = esTransitorio(e) ? 'No se pudo anular por la conexión. Revise la lista de movimientos antes de intentarlo otra vez.' : conPunto(textoError(e, 'No se pudo anular. Intente de nuevo; si sigue igual, avise a la persona encargada.'));
+            err.textContent = esTransitorio(e) ? 'No se pudo anular por la conexión. Revise la lista de movimientos antes de intentarlo otra vez.' : conPunto(textoError(e, 'No se pudo anular. Intente de nuevo; si sigue igual, avise a un administrador.'));
             err.hidden = false;
             enviando = false;
             if (boton) { boton.disabled = false; delete boton.dataset.ocupado; }
@@ -363,7 +363,7 @@ export function crearZonaEfectivo({ turnoId = null, alAbrirCaja, conPie = true, 
         avisarGeneral(t, 'No hay conexión y no se pudo comprobar si quedó guardada. No la guarde otra vez todavía: toque «Revisar si quedó guardada».');
         return;
       }
-      avisarGeneral(t, conPunto(textoError(e, 'No se pudo guardar. Intente de nuevo; si sigue igual, avise a la persona encargada.')));
+      avisarGeneral(t, conPunto(textoError(e, 'No se pudo guardar. Intente de nuevo; si sigue igual, avise a un administrador.')));
     } finally {
       enviando = false;
       if (tarjeta === t) pintarBotonGuardar();

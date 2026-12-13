@@ -186,7 +186,7 @@ export default {
           h('p', `Se revisaron ${plural(sum('correos'), 'correo', 'correos')} de ${plural(bz.length, 'buzón', 'buzones')}; ${plural(sum('comprobantes'), 'comprobante leído', 'comprobantes leídos')} y ${plural(sum('mensajes_hacienda'), 'respuesta de Hacienda', 'respuestas de Hacienda')}.`),
           sinXml ? h('p', h('strong', sinXml === 1 ? '1 correo traía una factura sin XML' : `${num(sinXml, 0)} correos traían una factura sin XML`), ' (por ejemplo, solo el PDF). Sin el XML no se puede responder a Hacienda ni usar el IVA: pídale el XML al proveedor.') : null,
           ejemplos.length ? h('ul.rec-ejemplos', ejemplos.map((t) => h('li', String(t)))) : null,
-          errs.length ? h('p', `${errs.length === 1 ? 'Un correo no se pudo leer' : errs.length + ' correos no se pudieron leer'}. Avise a la persona encargada.`) : null);
+          errs.length ? h('p', `${errs.length === 1 ? 'Un correo no se pudo leer' : errs.length + ' correos no se pudieron leer'}. Avise a un administrador.`) : null);
         if (vivo) { await cargar(); cargarAvisos(); cargarPlazo(); }
       } catch (e) {
         const sinPuente = /failed to fetch|networkerror|load failed/i.test(String(e.message || e));

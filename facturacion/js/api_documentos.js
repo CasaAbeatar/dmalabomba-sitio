@@ -209,7 +209,7 @@ export function avisoTipoId(tipos, tipoId) {
 
 // Frase para mostrar cuando algo falla. Los errores que vienen de la base ya llegan en español y con qué hacer (api.js los filtra); solo un error del propio navegador
 // o de este código (TypeError, undefined...) no debe verse tal cual.
-export const FRASE_GENERAL = 'Algo no salió bien. Intente de nuevo; si sigue igual, avise a la persona encargada.';
+export const FRASE_GENERAL = 'Algo no salió bien. Intente de nuevo; si sigue igual, avise a un administrador.';
 const TECNICO = /\b(typeerror|referenceerror|syntaxerror|undefined|null|failed to fetch|networkerror|load failed|permission denied|invalid input|duplicate key|could not find|schema cache|violates|jwt|pgrst)\b|\[object|is not a function|cannot read/i;
 export function mensajeAmable(e, defecto = FRASE_GENERAL) {
   const m = String((e && e.message) ?? e ?? '').trim();

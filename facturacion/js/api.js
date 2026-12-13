@@ -26,8 +26,8 @@ const MSG_ACCESO_TARDO = 'La entrada tardó demasiado en responder. Intente de n
 // Cuando lo que falló era un cambio (cobrar, agregar una línea...) no se sabe si llegó a guardarse: el texto pide revisar ANTES de repetir, para no cobrar ni agregar dos veces
 const MSG_RED_ESCRIBIR = 'No hay conexión con internet. Antes de repetirlo, revise si lo último que hizo quedó guardado.';
 const MSG_TARDO_ESCRIBIR = 'La respuesta tardó demasiado y no se sabe si quedó guardado. Antes de repetirlo, revise si ya aparece en pantalla.';
-const MSG_ACCION_FALLIDA = 'No se pudo completar la acción. Intente de nuevo; si sigue igual, avise a la persona encargada.';
-const MSG_PERMISO = 'Su usuario no tiene permiso para hacer esto. Avise a la persona encargada.';
+const MSG_ACCION_FALLIDA = 'No se pudo completar la acción. Intente de nuevo; si sigue igual, avise a un administrador.';
+const MSG_PERMISO = 'Su usuario no tiene permiso para hacer esto. Avise a un administrador.';
 export const MSG_SESION = 'Su sesión venció. Toque «Entrar de nuevo» para seguir donde estaba.';
 // Los textos de arriba son los únicos que este archivo fabrica para una falla transitoria o de sesión. Si otro archivo vuelve a envolver uno de ellos en un ErrorApi nuevo
 // (api_clientes.js, api_mantenimiento.js), el tipo se recupera por igualdad exacta con la constante, nunca por palabras sueltas.
@@ -379,7 +379,7 @@ const ESTADO_DE_MOTIVO = { falta_empresa: 400, empresa_desconocida: 404, empresa
 // Un 429 sigue siendo transitorio (en el primer paso deja usar la empresa de respaldo, así nadie queda sin poder llegar al usuario y al PIN) pero conReintento no lo repite
 // y su texto no promete una espera: dice que hay mucho movimiento y que se puede intentar otra vez.
 const MSG_EMPRESA_DESCONOCIDA = 'No se reconoce ese código de empresa. Revíselo e intente de nuevo.';
-const MSG_ACCESO_MUCHOS = 'Hay mucho movimiento en este momento y no se pudo entrar. Intente de nuevo; si sigue igual, avise a la persona encargada.';
+const MSG_ACCESO_MUCHOS = 'Hay mucho movimiento en este momento y no se pudo entrar. Intente de nuevo; si sigue igual, avise a un administrador.';
 function errorDeAcceso(r, j) {
   const estado = r.ok ? (ESTADO_DE_MOTIVO[j.motivo] || 400) : r.status;
   const motivo = j.motivo || '';

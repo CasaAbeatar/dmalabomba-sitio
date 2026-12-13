@@ -20,7 +20,7 @@ export function motivosValidos(lista, porDefecto) {
 
 // Texto de error para mostrar en pantalla: el mensaje solo se deja pasar si lo escribió el sistema en español. Un mensaje técnico
 // (permission denied, invalid input, Failed to fetch...) se cambia por una frase que dice qué hacer.
-export const MENSAJE_GENERAL = 'Algo no salió bien. Intente de nuevo; si sigue igual, avise a la persona encargada.';
+export const MENSAJE_GENERAL = 'Algo no salió bien. Intente de nuevo; si sigue igual, avise a un administrador.';
 const TECNICO = /permission denied|invalid input|duplicate key|could not|violates|syntax error|does not exist|undefined|null value|TypeError|Failed to fetch|NetworkError|Load failed|JWT|PGRST|schema cache|overflow|unexpected|\bHTTP\b|\berror\b:/i;
 export function textoError(e, general = MENSAJE_GENERAL) {
   const m = String((e && e.message) || (typeof e === 'string' ? e : '') || '').trim();

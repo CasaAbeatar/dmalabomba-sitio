@@ -102,7 +102,7 @@ function describirCobro(estado, mensaje) {
     // El código -37 (provincia, cantón o distrito del emisor) es solo un aviso: no es la causa del rechazo, así que no se mezcla con el motivo real
     const causas = items.filter((i) => i.codigo !== '-37');
     if (causas.length && causas.length < items.length) {
-      return { ...d, texto: 'Cobro registrado, pero Hacienda no aceptó el comprobante. Motivo: ' + causas.map((i) => i.texto).join(' ') + ' Avise a la persona encargada; el documento queda en «Anular y reimprimir».' };
+      return { ...d, texto: 'Cobro registrado, pero Hacienda no aceptó el comprobante. Motivo: ' + causas.map((i) => i.texto).join(' ') + ' Avise a un administrador; el documento queda en «Anular y reimprimir».' };
     }
   }
   return d;

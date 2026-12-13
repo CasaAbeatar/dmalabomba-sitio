@@ -13,7 +13,7 @@ const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
 const MSG_TARDO_LECTURA = 'La respuesta tardó demasiado. Intente de nuevo.';
 // La función todavía no existe en la base (la migración no se ha aplicado): PostgREST contesta 404 con el código PGRST202
 export const faltaFuncion = (e) => !!e && (e.codigo === 'PGRST202' || e.estado === 404);
-export const MSG_SIN_ACTIVAR = 'Esta parte de Inventarios todavía no está activada en el sistema. Avise a la persona encargada.';
+export const MSG_SIN_ACTIVAR = 'Esta parte de Inventarios todavía no está activada en el sistema. Avise a un administrador.';
 
 async function leer(nombre, args = {}) {
   for (let intento = 1; ; intento++) {

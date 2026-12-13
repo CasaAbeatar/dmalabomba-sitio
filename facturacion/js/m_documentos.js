@@ -947,8 +947,8 @@ export default {
     function correoAmable(t) {
       const x = String(t || '');
       if (/^\s*(ENVIANDO|SIN CONFIRMAR)/i.test(x)) return 'No se sabe si el correo salió. Revise la carpeta de enviados de la cuenta de correo de la empresa antes de reenviarlo.';
-      if (/token|mail\.send|graph|40[13]|permiso|acceso de la aplicaci/i.test(x)) return 'No se pudo enviar el correo: el sistema no tiene permiso para usar la cuenta de correo de la empresa. Avise a la persona encargada.';
-      return 'No se pudo enviar el correo al cliente. Revise que el correo del cliente esté bien escrito o avise a la persona encargada.';
+      if (/token|mail\.send|graph|40[13]|permiso|acceso de la aplicaci/i.test(x)) return 'No se pudo enviar el correo: el sistema no tiene permiso para usar la cuenta de correo de la empresa. Avise a un administrador.';
+      return 'No se pudo enviar el correo al cliente. Revise que el correo del cliente esté bien escrito o avise a un administrador.';
     }
     const nombreArchivo = (c, sufijo) => `${norm(NOMBRES_DOCUMENTO[c.tipo_doc] || 'comprobante').replace(/\s+/g, '-')}-${c.consecutivo}-${sufijo}.xml`;
 
@@ -1161,7 +1161,7 @@ export default {
           h('p', h('b', pend ? 'Todavía no se puede anular: Hacienda debe aceptar este documento primero.' : 'Todavía no se puede anular: este documento no ha llegado a Hacienda.')),
           h('p', 'Qué significa: una nota de crédito solo se puede hacer sobre un documento que Hacienda ya aceptó.'),
           h('p', pend ? 'Qué hacer mientras tanto: deje esta ventana abierta, se actualiza sola y el botón se habilitará cuando Hacienda lo acepte. También puede cerrarla, seguir atendiendo y volver más tarde.'
-            : 'Qué hacer mientras tanto: toque «Reenviar a Hacienda» (arriba, en «Enviar»). Cuando Hacienda lo acepte podrá anularlo. Si pasa mucho tiempo, avise a la persona encargada.')),
+            : 'Qué hacer mientras tanto: toque «Reenviar a Hacienda» (arriba, en «Enviar»). Cuando Hacienda lo acepte podrá anularlo. Si pasa mucho tiempo, avise a un administrador.')),
           h('div.doc-botones',
             accion({ texto: 'Devolver parte', disabled: true, hint: 'Primero debe estar aceptado por Hacienda' }),
             accion({ texto: 'Corregir un monto', disabled: true, hint: 'Primero debe estar aceptado por Hacienda' }),

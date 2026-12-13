@@ -418,7 +418,7 @@ export default {
         catch (e) {
           errorCierre(esTransitorio(e)
             ? 'No hay conexión para revisar la caja. No se cerró nada. Revise internet y toque «Cerrar caja» otra vez.'
-            : conPunto(textoError(e, 'No se pudo revisar la caja. No se cerró nada. Intente de nuevo; si sigue igual, avise a la persona encargada.')));
+            : conPunto(textoError(e, 'No se pudo revisar la caja. No se cerró nada. Intente de nuevo; si sigue igual, avise a un administrador.')));
         } finally { ocupadoCierre(false); }
       });
       const avisoAbiertas = abiertas.length ? h('div.aviso-abiertas',
@@ -498,7 +498,7 @@ export default {
       const mismo = cents(guardado) === cents(contado);
       if (propio && mismo && t.cerrado_por && t.cerrado_por === app.usuario) return null; // su cierre sí salió; solo no llegó la respuesta
       return 'Esta caja ya estaba cerrada' + (t.cerrado_por ? ': la cerró ' + t.cerrado_por : '') + ' el ' + fechaHora(t.cerrado_en) + ' con ' + money(guardado) + ' contados.'
-        + (mismo ? '' : ' Usted había escrito ' + money(contado) + ' y eso no cambió el cierre guardado. Si el conteo guardado no es el correcto, avise a la persona encargada.');
+        + (mismo ? '' : ' Usted había escrito ' + money(contado) + ' y eso no cambió el cierre guardado. Si el conteo guardado no es el correcto, avise a un administrador.');
     }
     async function terminarCierre(res, aviso) {
       final = res; finalAviso = aviso || null; mensajeCierre = '';
@@ -633,7 +633,7 @@ export default {
             ? 'No hay conexión y no se pudo comprobar si la caja quedó cerrada. No se pierde nada. Cuando vuelva internet toque «Cerrar caja» otra vez: si ya estaba cerrada, el sistema se lo dirá.'
             : esTransitorio(e)
               ? 'No se pudo cerrar la caja por la conexión. La caja sigue abierta. Revise internet y toque «Cerrar caja» otra vez.'
-              : conPunto('No se pudo cerrar la caja. ' + textoError(e, 'Intente de nuevo; si sigue igual, avise a la persona encargada.')) + ' La caja sigue abierta.');
+              : conPunto('No se pudo cerrar la caja. ' + textoError(e, 'Intente de nuevo; si sigue igual, avise a un administrador.')) + ' La caja sigue abierta.');
           return;
         }
         await terminarCierre(res, null);
