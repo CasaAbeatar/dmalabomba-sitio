@@ -3,6 +3,7 @@
 // El informe completo (esperado, diferencia, sobrante) es solo para administración y no sale por esta vía.
 // Todos son comprobantes internos: no son facturas electrónicas.
 import { h, money, fechaHora, nombreLocal, toast } from './util.js';
+import { imprimirNodosDirecto, abrirCaja } from './escpos.js';
 
 
 const fila = (a, b) => h('div.f', h('span', a), h('b', b));
@@ -13,7 +14,7 @@ async function ajustes() {
 }
 
 // Imprime un nodo en papel POS con un marco oculto (sin abrir pestañas). Devuelve una promesa que termina cuando se mandó a imprimir.
-export async function imprimirNodo(nodo, titulo) {
+export async function imprimirNodo(nodo, titulo, { caja = false } = {}) {
   const aj = await ajustes();
   const ancho = aj.papel === 58 ? 58 : 80;
   const cuerpo = ancho === 58 ? 48 : 72;
@@ -35,8 +36,14 @@ export async function imprimirNodo(nodo, titulo) {
     hr{border:0;border-top:1px dashed #000;margin:2mm 0}
     .firma{margin-top:9mm;border-top:1px solid #000;padding-top:1mm}`;
   d.head.append(css);
-  d.body.append(d.importNode(nodo, true));
+  const copiaNodo = d.importNode(nodo, true);
+  d.body.append(copiaNodo);
   await new Promise((ok) => setTimeout(ok, 300));
+  // Impresión directa ESC/POS por el agente del kit (sin hoja de 297 mm); si no hay agente, imprime el navegador como siempre.
+  if (aj.directo !== false) {
+    if (await imprimirNodosDirecto([d.body], { papel: ancho, caja, titulo })) { f.remove(); return; }
+  }
+  if (caja) abrirCaja(); // si el tiquete sale por el navegador, la caja se abre igual
   const mm = Math.ceil(d.body.scrollHeight * 25.4 / 96) + 6;
   const pg = d.createElement('style');
   pg.textContent = `@page{size:${ancho}mm ${mm}mm;margin:0}`;
@@ -123,13 +130,13 @@ export function nodoInforme(texto, soc, copia = true) {
 
 // Apertura, cierre y vales SIEMPRE se mandan solos a la impresora POS, sin importar el ajuste de impresión automática de las ventas:
 // el comprobante físico se adjunta al cierre y no puede depender de que alguien se acuerde de tocar un botón. «Volver a imprimir» queda aparte.
-async function sola(nodo, titulo) {
-  const aj = await ajustes();
-  for (let i = 0; i < aj.copias; i++) await imprimirNodo(nodo, titulo);
+async function sola(nodo, titulo, opciones = {}) {
+  // Una sola copia: el ajuste «copias» es de los tiquetes de cliente; antes el cierre, la apertura y cada vale salían tantas veces como copias hubiera configuradas (papel de más).
+  await imprimirNodo(nodo, titulo, { caja: !!opciones.caja });
   return true;
 }
 
 export const imprimirAperturaAuto = (soc, t) => sola(nodoApertura(soc, t), 'Apertura de caja');
-export const imprimirValeAuto = (soc, t, v) => sola(nodoVale(soc, t, v), v.tipo === 'entrada' ? 'Vale de entrada' : 'Vale de salida');
+export const imprimirValeAuto = (soc, t, v) => sola(nodoVale(soc, t, v), v.tipo === 'entrada' ? 'Vale de entrada' : 'Vale de salida', { caja: true }); // el vale abre la caja de dinero
 export const imprimirCierreAuto = (soc, est) => sola(nodoCierreCajera(soc, est), 'Cierre de caja');
 

@@ -549,6 +549,26 @@ export function pedirIgnorar(ctx, f, lineas, alTerminar) {
 /* =====================================================================================================================
    Ventana de una factura: recibir sus líneas
    ===================================================================================================================== */
+// 4 dic 2026 (orden de Emil): cuadre de la factura a la vista. El monto completo de la factura (XML y PDF) contra lo que entra al inventario, lo que se marcó «No es de inventario» y lo que falta recibir.
+function panelCuadre(c) {
+  if (!c || c.xml_total == null) return null;
+  const fila = (txt, monto, nota, tono) => h('li', h('span', txt, nota ? h('small.tenue', ' · ' + nota) : null), h('strong.cifra' + (tono ? '.' + tono : ''), monto));
+  const xmlOk = c.cuadra_xml !== false, entraOk = c.cuadra_entrada !== false, pdf = c.pdf?.estado;
+  const todoOk = xmlOk && entraOk && pdf !== 'no_encontrado';
+  const dif = Math.round((Number(c.recibidas_entrado || 0) - Number(c.recibidas_neto || 0)) * 100) / 100;
+  const filas = [
+    fila('Total de la factura según el XML', money(c.xml_total), 'neto ' + money(c.xml_neto) + ' + IVA ' + money(c.xml_iva)),
+    fila('Suma de las líneas de la factura', money(c.lineas_total), xmlOk ? 'cuadra con el XML' : 'NO cuadra con el XML: diferencia ' + money(Math.abs(c.dif_lineas_xml || 0)), xmlOk ? 'ok' : 'mal'),
+  ];
+  if (Number(c.recibidas_n) > 0) filas.push(fila('Entra al inventario (sin IVA)', money(c.recibidas_entrado), (Number(c.recibidas_n) === 1 ? '1 línea' : c.recibidas_n + ' líneas') + (entraOk ? ', igual al neto de la factura' : ': la factura dice ' + money(c.recibidas_neto) + ' (hay ' + money(Math.abs(dif)) + (dif < 0 ? ' menos' : ' más') + ')'), entraOk ? 'ok' : 'mal'));
+  if (Number(c.ignoradas_n) > 0) filas.push(fila('Marcado «No es de inventario» (sin IVA)', money(c.ignoradas_neto), c.ignoradas_n === 1 ? '1 línea' : c.ignoradas_n + ' líneas'));
+  if (Number(c.pendientes_n) > 0) filas.push(fila('Falta recibir (sin IVA)', money(c.pendientes_neto), c.pendientes_n === 1 ? '1 línea' : c.pendientes_n + ' líneas'));
+  filas.push(h('li', h('span', 'Total del PDF'), h('strong' + (pdf === 'coincide' ? '.ok' : pdf === 'no_encontrado' ? '.mal' : '.tenue'), pdf === 'coincide' ? 'Coincide con el XML' : pdf === 'no_encontrado' ? 'No se encontró ese total en el PDF: revíselo' : 'Esta factura no trae PDF con texto')));
+  return h('section.rc-cuadre', { 'aria-label': 'Cuadre de la factura' },
+    h('h3', 'Cuadre de la factura', h('span.rc-cuadre-est' + (todoOk ? '.ok' : '.mal'), todoOk ? 'Todo cuadra' : 'Revise')),
+    h('ul', filas));
+}
+
 export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas = false, soloLineas = null, alRecibir = null, alFin = null, siguiente = null } = {}) {
   await cargarCssPantallas();
   let autoRecibir = recibirSugeridas;
@@ -662,6 +682,7 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
           contableAqui
             ? h('button.btn.chico', { type: 'button', onclick: () => ctx.app.ir('contabilidad', { clave: f.clave, buscar: numFactura(f.consecutivo) }) }, 'Ir a Contabilidad')
             : h('small.tenue', 'Es de ' + (f.sociedad_nombre || 'la otra empresa') + ': en Contable se responde desde una sesión de esa empresa.'))),
+      panelCuadre(f.cuadre),
       !puede ? aviso('mal', h('p', h('strong', (ec.texto || 'Rechazada, no entra') + '. '), 'No se puede recibir al inventario. ' + (ec.estado === 'rechazada_por_hacienda' ? 'Espere la factura que la reemplace.' : 'Si la mercadería no se quedó, márquela «No es de inventario».')),
           // Lo mismo que le dice Contable antes de rechazar (m_recepcion.js): rechazar no mueve la bodega
           lineas.some((l) => l.estado === 'recibida') ? h('p', 'Lo que ya se recibió sigue en la bodega: rechazar la factura en Contable no lo saca. Para corregirlo, use «Deshacer la recepción» en cada línea (solo una persona administradora, y solo si ese lote todavía no se ha tocado) o registre una salida como «Devolución a proveedor», en «Salidas y mermas».') : null)
@@ -1005,7 +1026,7 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
       cantL1.textContent = num(l.cantidad, 3) + ' ' + uFac(l) + ' × ' + costoTxt(l.costo_unitario_factura);
       const c = costoCalculado(), r = art && refCosto.get(art.id), v = r && r.hay ? Number(r.precio_venta_sin_iva) : 0;
       const entran = art && !enColones() ? Number(l.cantidad) * Number(leerFactor()) : 0;
-      cantL2.textContent = enColones() ? 'Entra por su valor: ' + money(valorLinea()) + ' sin IVA' : art && c != null && c > 0 ? (entran > 0 ? 'Entran ' + num(entran, 3) + ' ' + unidadTxt(art.unidad, entran) + ' · ' : '') + costoTxt(c) + ' por ' + unidadTxt(art.unidad, 1) + (v > 0 ? ' · ' + num(c / v * 100, 0) + ' % del precio de venta' : '') : 'sin IVA';
+      cantL2.textContent = enColones() ? 'Entra por su valor: ' + money(valorLinea()) + ' sin IVA' : art && c != null && c > 0 ? (entran > 0 ? 'Entran ' + num(entran, 3) + ' ' + unidadTxt(art.unidad, entran) + ' · ' : '') + costoTxt(c) + ' por ' + unidadTxt(art.unidad, 1) + (v > 0 ? ' · ' + num(c / v * 100, 0) + ' % del precio de venta' : '') + totalEntra(c) : 'sin IVA';
       const g = bolsa || grupoDeRubro(rubro.value);
       const donde = ubic.value ? (ubic.selectedOptions[0]?.textContent || '') : '';
       destL1.textContent = nombreRubro() || (sug.no_inventario ? 'No es de inventario (sugerido)' : 'Falta escoger el rubro');
@@ -1100,8 +1121,15 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
       const rev = enColones() || (pdfOk && fv === Number(pdf.factor)) ? { aviso: '' } : revisarConversion({ descripcion: l.descripcion, subtotal: l.subtotal_crc, cantidad: l.cantidad, factorActual: fv }, (n) => money(n));
       // Si la persona escribió una conversión creíble no se le dice nada; si no lo es, se le explica con la cifra (no se cambia lo que escribió)
       const soloNota = !(rev.aviso && !rev.cambiado); avisoConv.textContent = rev.aviso && !rev.cambiado ? rev.aviso : (fv === 1 ? notaAuto : ''); avisoConv.classList.toggle('nota', soloNota && !!avisoConv.textContent); avisoConv.hidden = !avisoConv.textContent;
-      factorEco.textContent = 'La factura dice ' + num(l.cantidad, 3) + ' × ' + num(fv, 6) + ' = ' + (art ? cantR(Math.round(Number(l.cantidad) * fv * 1000) / 1000, art.unidad) : num(Number(l.cantidad) * fv, 3)) + '. Si llegó menos, corrija la cantidad.';
+      factorEco.textContent = 'La factura dice ' + num(l.cantidad, 3) + ' × ' + num(fv, 6) + ' = ' + (art ? cantR(Math.round(Number(l.cantidad) * fv * 1000) / 1000, art.unidad) : num(Number(l.cantidad) * fv, 3)) + ' en total. ' + (Number(l.cantidad) > 1 ? 'Este número es POR CADA «' + (uFac(l) || 'unidad') + '», no el total: si cada una es 1 artículo, deje 1. ' : '') + 'Si llegó menos, corrija la cantidad.';
       pintarSem();
+    }
+    // 4 dic 2026: lo que entra en total (cantidad × costo) siempre a la vista y contra el neto de la factura, para ver de un vistazo que el monto completo entra
+    function totalEntra(c) {
+      const q = cantidad.leer(), t = Number.isFinite(q) && c != null ? Math.round(q * c * 100) / 100 : null;
+      if (t == null) return '';
+      const dif = Math.round((t - valorLinea()) * 100) / 100;
+      return ' · Total que entra ' + money(t) + ' sin IVA' + (Math.abs(dif) <= Math.max(1, Number(l.cantidad) * 0.5) ? ' (igual a la factura)' : ' (la factura dice ' + money(valorLinea()) + ': hay ' + money(Math.abs(dif)) + (dif < 0 ? ' menos' : ' más') + ' que entra)');
     }
     function costoCalculado() {
       if (enColones()) return 1; // 25 nov 2026: entra por su valor, el costo es ₡1 por colón; el factor de empaque del texto («paq 100 unds») no cuenta

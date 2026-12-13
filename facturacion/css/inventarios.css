@@ -33,8 +33,8 @@
 /* Empresa dueña o de origen: siempre a la vista, con el color de su marca en la orilla */
 .inv-emp{display:inline-flex;align-items:center;gap:.4rem;padding:.12rem .6rem .12rem .5rem;border:1px solid var(--borde-control,#8f8672);border-radius:99px;background:#fff;font-size:.82rem;font-weight:700;white-space:nowrap;line-height:1.3}
 .inv-emp::before{content:'';width:9px;height:9px;border-radius:50%;background:var(--tinta2);flex:0 0 auto}
-.inv-emp[data-emp=pollos]::before{background:var(--rojo)}
-.inv-emp[data-emp=soda]::before{background:var(--ambar);box-shadow:0 0 0 1px var(--borde-ambar)}
+.inv-emp[data-emp=soda]::before{background:var(--rojo)}
+.inv-emp[data-emp=pollos]::before{background:var(--ambar);box-shadow:0 0 0 1px var(--rojo)}
 .inv-emp.sin{font-weight:600;color:var(--tinta2);border-style:dashed}
 
 /* ---------- Ventana propia de una sección: ocupa la pantalla debajo del encabezado ---------- */

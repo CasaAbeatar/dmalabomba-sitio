@@ -283,3 +283,14 @@
 
 /* 10 nov 2026: no se maneja vencimiento al recibir (alta rotación); si algo vence se registra como salida */
 .inv-c-vence{display:none!important}
+
+/* Cuadre de la factura (4 dic 2026): monto completo de la factura contra lo que entra al inventario */
+.rc-cuadre{border:1px solid var(--linea2);border-radius:var(--r);padding:.7rem 1rem;margin:.8rem 0;background:#fff}
+.rc-cuadre h3{margin:0 0 .4rem;font-size:1rem;display:flex;align-items:center;gap:.7rem;flex-wrap:wrap}
+.rc-cuadre ul{list-style:none;margin:0;padding:0}
+.rc-cuadre li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:.2rem .9rem;padding:.35rem 0;border-bottom:1px solid var(--linea)}
+.rc-cuadre li:last-child{border-bottom:0}
+.rc-cuadre li>strong{text-align:right;font-weight:600}
+.rc-cuadre .ok{color:var(--verde)}.rc-cuadre .mal{color:var(--rojo-osc)}
+.rc-cuadre-est{font-size:.82rem;font-weight:700;padding:.08rem .6rem;border:1px solid currentColor;border-radius:99px}
+@media (max-width:640px){.rc-cuadre li{grid-template-columns:minmax(0,1fr);gap:.1rem}.rc-cuadre li>strong{text-align:left}}

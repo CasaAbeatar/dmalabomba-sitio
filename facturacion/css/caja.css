@@ -733,3 +733,37 @@ body.fx-caja .sin-red-in{max-width:2200px}
   .barra-movil .btn{font-size:.95rem;padding-inline:.4rem}
   .barra-movil{gap:.4rem;padding-inline:.5rem}
 }
+
+/* ---------- Cobro a pantalla completa (4 dic 2026, orden de Emil): ya no es una ventana flotante ---------- */
+.modal-fondo.cobro-fondo{top:0;padding:0;display:block;background:var(--fondo);overflow:hidden}
+.modal.cobro-ventana{max-width:none!important;width:100%;height:100%;max-height:none;border:0;border-radius:0;box-shadow:none;background:var(--fondo)}
+.cobro-ventana .modal-tit{padding:.55rem max(1rem,calc((100% - 1280px)/2));background:var(--fondo);border-bottom:1px solid var(--linea2)}
+.cobro-ventana .modal-tit h2{font-size:1.3rem;line-height:1.15}
+.cobro-ventana .modal-cuerpo{flex:1 1 auto;padding:.8rem max(1rem,calc((100% - 1280px)/2)) 1rem}
+.cobro-ventana .cobro{gap:.8rem}
+.cobro-ventana .cobro-fijo{top:0;margin:0;padding:.6rem 1rem;border:1px solid var(--linea);border-radius:12px;box-shadow:var(--sombra)}
+.cobro-ventana .cobro-fijo .cobro-total .monto{font-size:2.5rem}
+.cobro-ventana .cobro-pie{bottom:0;margin:0;padding:.7rem 1rem;border:1px solid var(--linea);border-radius:12px;box-shadow:var(--sombra)}
+.cobro-ventana .cobro-doc,.cobro-ventana .cobro-act{background:#fff}
+.cobro-cols{display:grid;grid-template-columns:minmax(0,1fr);gap:.8rem}
+.cobro-col-cli,.cobro-col-pago{display:flex;flex-direction:column;gap:.8rem;min-width:0}
+@media(min-width:980px){
+  .cobro-cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1.2rem;align-items:start}
+  .cobro-ventana .modal-cuerpo:has(.cobro-fijo){scroll-padding-top:7rem}
+}
+/* Correo nuevo del cliente, dentro del cobro */
+.correos-elegir{display:flex;flex-direction:column;gap:.2rem}
+.correo-nuevo{margin-top:.6rem;padding-top:.6rem;border-top:1px dashed var(--linea2)}
+.correo-nuevo .cc-ced-fila{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.35rem}
+.correo-nuevo input{flex:1 1 220px;min-width:0;min-height:48px;font-size:1.05rem;padding:.3rem .7rem;border:1px solid var(--borde-control,#8f8672);border-radius:var(--r);background:#fff}
+.correo-nuevo .btn{min-height:48px}
+/* Computadora de caja (1366 x 768 con la barra de Windows): el cliente, la actividad y los correos caben sin bajar */
+.cobro-ventana .cobro-doc{padding:.55rem .9rem;gap:.4rem .8rem}
+.cobro-ventana .cobro-act{padding:.5rem .9rem;gap:.3rem}
+.cobro-ventana .cobro-act small.tenue{font-size:.82rem;line-height:1.25}
+.cobro-ventana .correo-op{min-height:2.25rem}
+.cobro-ventana .correo-nuevo{margin-top:.3rem;padding-top:.4rem}
+.cobro-ventana .correo-nuevo .et{font-size:.9rem}
+.cobro-ventana .correo-nuevo .cc-ced-fila{flex-wrap:nowrap;margin-top:.25rem}
+.cobro-ventana .correo-nuevo input,.cobro-ventana .correo-nuevo .btn{min-height:44px}
+.cobro-ventana .correo-nuevo .btn{flex:0 0 auto}
