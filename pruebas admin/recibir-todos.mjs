@@ -25,11 +25,15 @@ const arts = [A('a-coca', 'Coca-Cola 355 mL PET', 'botella', 'c-gas'), A('a-gato
   A('a-pan', 'Pan blanco grande 550 g', 'unidad', 'c-gas'), A('a-serv', 'Servilletas ECO', 'paquete', 'c-des'), A('a-coca2', 'Coca-Cola Original 355 mL', 'botella', 'c-gas'),
   A('a-carn', 'Carnes y pescados (en colones)', 'colon', 'c-car'), A('a-emb', 'Embutidos (en colones)', 'colon', 'c-emb'), A('a-dul', 'Caramelos y dulces (en colones)', 'colon', 'c-dul'),
   A('a-cond', 'Condimentos y salsas (en colones)', 'colon', 'c-cond'), A('a-cer', 'Cereales, granos y pastas (en colones)', 'colon', 'c-cer'), A('a-des', 'Desechables y empaques (en colones)', 'colon', 'c-des'),
-  A('a-lim', 'Químicos y limpieza (en colones)', 'colon', 'c-lim'), A('a-fru', 'Frutas y verduras (en colones)', 'colon', 'c-fru')];
-const refs = { 'a-coca': [663.72, 1800], 'a-gato': [15.0, 40], 'a-pan': [400, 700], 'a-coca2': [442.48, 1100], 'a-serv': [1500, 2500], 'a-yog': [2400, 3000] };
+  A('a-lim', 'Químicos y limpieza (en colones)', 'colon', 'c-lim'), A('a-fru', 'Frutas y verduras (en colones)', 'colon', 'c-fru'),
+  // Casos de la auditoría de unidades (15 dic 2026)
+  A('a-sunf', 'Sunfrut Naranja 1 L', 'botella', 'c-gas'), A('a-fanta', 'Fanta Uva 3 L PET', 'botella', 'c-gas'), A('a-coca15', 'Coca-Cola 1,5 L PET', 'botella', 'c-gas'),
+  A('a-cielo', 'Cielo Toronja 670 mL', 'botella', 'c-gas'), A('a-electro', 'Electrolife Mora Azul 625 mL', 'botella', 'c-ene')];
+const refs = { 'a-coca': [663.72, 1800], 'a-gato': [15.0, 40], 'a-pan': [400, 700], 'a-coca2': [442.48, 1100], 'a-serv': [1500, 2500], 'a-yog': [2400, 3000],
+  'a-sunf': [780.97, 1500], 'a-fanta': [1843.66, 3200], 'a-coca15': [958.7, 1800], 'a-cielo': [283.19, 700], 'a-electro': [1430, 1900] };
 const sg = (fuente, o = {}) => ({ fuente, articulo_id: null, articulo: null, unidad: null, factor: null, factor_sugerido: null, categoria_id: null, ubicacion_id: null, no_inventario: false, costo_unitario: null, ...o });
 const sv = (art, nombre, unidad, factor, catId, f = 'memoria') => sg(f, { articulo_id: art, articulo: nombre, unidad, factor, categoria_id: catId });
-const L = (n, d, q, u, sub, cabys, sugerencia) => ({ linea: n, descripcion: d, cantidad: q, unidad: u, costo_unitario_factura: Math.round(sub / q * 1e5) / 1e5, subtotal_crc: sub, tarifa_iva: 13, cabys, cabys_descripcion: 'Descripción CABYS', estado: 'pendiente', sugerencia, pdf: { estado: 'sin_pista' } });
+const L = (n, d, q, u, sub, cabys, sugerencia, pdf = { estado: 'sin_pista' }) => ({ linea: n, descripcion: d, cantidad: q, unidad: u, costo_unitario_factura: Math.round(sub / q * 1e5) / 1e5, subtotal_crc: sub, tarifa_iva: 13, cabys, cabys_descripcion: 'Descripción CABYS', estado: 'pendiente', sugerencia, pdf });
 // esperado: 'lista' o 'pregunta' (+ qué trae)
 const lineas = [
   L(1, 'REFRESCO GASEOSO SABORES 600 ML', 60, 'Unid', 39823.01, '2449001000000', sv('a-coca', 'Coca-Cola 355 mL PET', 'botella', 1, 'c-gas')),
@@ -55,8 +59,30 @@ const lineas = [
   L(21, 'ESCAMADOR 36 CMS', 1, 'Unid', 1345.14, '', {}),
   L(22, 'Cajetas de Coquitos.', 30, 'Unid', 7302, '2341000000001', sv('a-dul', 'Caramelos y dulces (en colones)', 'colon', 243.4, 'c-dul', 'memoria')),
   L(23, 'FILTRO PAPEL P/ACEITE CONICO 1/50UN #56109', 1, 'Otros', 4580.1, '3212000000001', sg('cabys', { categoria_id: 'c-des', categoria: 'Desechables y empaques', factor_sugerido: 50 })),
+  // --- Auditoría de unidades, 15 dic 2026 ---
+  // Sunfrut: dos líneas idénticas, una con la memoria en 1 y la otra en 6 (el paquete de 6 x 1 L)
+  L(24, 'Sunfrut Naranja', 1, 'Unid', 4685.84, '2202900000010', sv('a-sunf', 'Sunfrut Naranja 1 L', 'botella', 1, 'c-gas')),
+  L(25, 'Sunfrut Naranja', 1, 'Unid', 4685.84, '2202900000010', sv('a-sunf', 'Sunfrut Naranja 1 L', 'botella', 6, 'c-gas')),
+  // Femsa: el nombre y la memoria dicen 6 pero el PDF confirma 3 botellas (3 x 1): manda el PDF
+  L(26, 'FANTA UVA  3L 6U', 3, 'Unid', 5530.97, '2202100000020', sv('a-fanta', 'Fanta Uva 3 L PET', 'botella', 6, 'c-gas'),
+    { estado: 'confirmado', factor: 1, sub_unidad: 1, vendidas: 3, regla: 'femsa_sub_unidad', formato: 'nuevo', difiere: true, factor_texto: 6, precio_pdf: 1843.66, codigo: 'BOT164245',
+      linea_pdf: 'FANTA UVA 3L 6U 6,250.003.00BOT 6,250.00164245 FANTA 0.001,843.663.00 3.00', motivo: 'El PDF imprime 1 por unidad cobrada (3 x 1 = 3 vendidas).' }),
+  // Lo mismo, pero el PDF no se pudo leer: la memoria dice 6 y el costo (₡307) sería el 10 % del precio de venta
+  L(27, 'FANTA UVA 3L 6U', 3, 'Unid', 5530.97, '2202100000020', sv('a-fanta', 'Fanta Uva 3 L PET', 'botella', 6, 'c-gas'),
+    { estado: 'revision', regla: 'femsa_sub_unidad', linea_pdf: 'FANTA UVA 3L 6U ...', motivo: 'No se pudo leer la sub-unidad del PDF.' }),
+  // Coca 1,5 L: la memoria dice 12 (caja) pero esta vez el PDF cobra 6 botellas sueltas
+  L(28, 'C-C 1.5LPET', 6, 'Unid', 5752.21, '2202100000030', sv('a-coca15', 'Coca-Cola 1,5 L PET', 'botella', 12, 'c-gas'),
+    { estado: 'confirmado', factor: 1, sub_unidad: 1, vendidas: 6, regla: 'femsa_sub_unidad', formato: 'viejo', difiere: false, factor_texto: null, precio_pdf: 958.7, codigo: 'BOT163689',
+      linea_pdf: '5 752.216 BOT163689 C-C 1.5LPET 958.70COCA-COLA 16.00', motivo: 'El PDF imprime 1 por unidad cobrada (6 x 1 = 6 vendidas).' }),
+  // Sin PDF que lo confirme, solo la cordura: 12 por botella sería ₡79 contra ₡1.800 de venta
+  L(29, 'COCA-COLA ORIGINAL 1.5 L', 4, 'Unid', 3800, '2202100000030', sv('a-coca15', 'Coca-Cola 1,5 L PET', 'botella', 12, 'c-gas')),
+  // Cielo: una línea quedó en 1 y su hermana (mismo precio) usa 15; con 1 la botella costaría más de lo que se vende
+  L(30, 'CIELO TORONJA PET NO RETORNABLE 670 ML 15', 1, 'Unid', 4247.79, '2202100000040', sv('a-cielo', 'Cielo Toronja 670 mL', 'botella', 1, 'c-gas')),
+  L(31, 'CIELO TORONJA PET NO RETORNABLE 670 ML 15', 1, 'Unid', 4247.79, '2202100000040', sv('a-cielo', 'Cielo Toronja 670 mL', 'botella', 15, 'c-gas')),
+  // Electrolife: el nombre dice 12X625 ML pero la línea cobra ₡1.430 por botella; con 12 saldría ₡119 (6 % de lo que se vende)
+  L(32, 'ELECTROLIFE BEBIDA HIDRATANTE ZERO MORA AZUL 12X625 ML (2478)', 6, 'Unid', 8580, '2202990000050', sv('a-electro', 'Electrolife Mora Azul 625 mL', 'botella', 12, 'c-ene')),
 ];
-const ESPERADO = { 1: 'lista', 2: 'sin pista', 3: 'que', 4: 'sin pista', 5: 'que', 6: 'lista', 7: 'que', 8: 'noinv', 9: 'lista', 10: 'lista', 11: 'lista', 12: 'lista', 13: 'noinv', 14: 'lista', 15: 'lista', 16: 'lista', 17: 'conv', 18: 'costo', 19: 'que+conv', 20: 'que', 21: 'sin pista', 22: 'lista', 23: 'lista' };
+const ESPERADO = { 1: 'lista', 2: 'sin pista', 3: 'que', 4: 'sin pista', 5: 'que', 6: 'lista', 7: 'que', 8: 'noinv', 9: 'lista', 10: 'lista', 11: 'lista', 12: 'lista', 13: 'noinv', 14: 'lista', 15: 'lista', 16: 'lista', 17: 'conv', 18: 'costo', 19: 'que+conv', 20: 'que', 21: 'sin pista', 22: 'lista', 23: 'lista', 24: 'cord', 25: 'cord', 26: 'lista', 27: 'cord', 28: 'lista', 29: 'cord', 30: 'cord', 31: 'cord', 32: 'cord' };
 const total = lineas.reduce((s, x) => s + x.subtotal_crc, 0);
 const cuadre = { xml_total: total * 1.13, xml_neto: total, xml_iva: total * 0.13, lineas_total: total, cuadra_xml: true, cuadra_entrada: true, recibidas_n: 0, recibidas_entrado: 0, recibidas_neto: 0, ignoradas_n: 0, pendientes_n: lineas.length, pendientes_neto: total, pdf: { estado: 'coincide' } };
 const datosApp = { cat, arts, hoy };
@@ -124,6 +150,22 @@ for (const [perfil, vista, tactil] of [['escritorio', { width: 1280, height: 150
   bien(/¿Es así\?/.test(await t(17)) && /Sí, es así|Elegida/.test(await t(17)) && (await bt(17)) === 'Recibir 1 botella', 'L17: una sola conversión, propuesta en una línea y botón «' + await bt(17) + '»');
   bien(/El costo se aleja/.test(await t(18)) && await lin(18).locator('.rc-q-acc .btn').first().isDisabled(), 'L18: costo raro es una respuesta a confirmar y el botón espera (' + (await t(18)).slice(0, 120) + ')');
   bien(/12 unidades/.test(await t(19)) && /Es Powerade Zero/i.test(await t(19)), 'L19: pregunta qué es y cuánto entra (12 unidades)');
+  // 2b) Prueba de cordura (15 dic 2026)
+  const opsDe = async (n) => (await lin(n).locator('.rc-op:visible').allInnerTexts()).map((x) => x.replace(/\n+/g, ' | '));
+  for (const n of [24, 25, 27, 29, 30, 31, 32]) {
+    const ops2 = await opsDe(n), tx = await t(n);
+    bien(/¿Cuánto entra\?/.test(tx) && ops2.length >= 2 && await lin(n).locator('.rc-q-acc .btn').first().isDisabled(), 'L' + n + ' no sale lista: pregunta «¿Cuánto entra?» con ' + ops2.length + ' respuestas y el botón espera la respuesta');
+  }
+  bien(/La línea 25 de esta factura, igual a esta, usa 6/.test(await t(24)) && /La línea 24 de esta factura, igual a esta, usa 1/.test(await t(25)), 'L24 y L25 (Sunfrut f=1 y f=6): cada una muestra a su hermana («la línea 25 usa 6» / «la línea 24 usa 1»)');
+  bien(/La línea 31 de esta factura, igual a esta, usa 15/.test(await t(30)) && /La línea 30 de esta factura, igual a esta, usa 1 /.test(await t(31)), 'L30 y L31 (Cielo f=1 y f=15): cada una muestra a su hermana');
+  bien(/el 312 % del precio de venta/.test(await t(30)) || /el \d+ % del precio de venta[^|]*No es creíble/.test(await t(30)), 'L30: señala el costo anómalo (la botella costaría más de lo que se vende)');
+  bien(/el 4 % del precio de venta/.test(await t(29)) && /No es creíble/.test(await t(29)), 'L29 (Coca 1,5 L f=12 sin PDF): señala el costo anómalo (4 % del precio de venta)');
+  bien((await opsDe(29)).some((x) => /Solo el 4 % del precio de venta[\s\S]*no tiene sentido/.test(x)) && (await opsDe(29)).some((x) => /El 53 % del precio de venta/.test(x)), 'L29: las dos respuestas traen su costo contra el precio de venta (la de 12 señalada como «no tiene sentido», la de 1 normal)');
+  bien(/el 6 % del precio de venta/.test(await t(32)) && (await opsDe(32)).some((x) => /Entran 72 botellas/.test(x)) && (await opsDe(32)).some((x) => /Entran 6 botellas/.test(x)), 'L32 (Electrolife 12X625 con precio por botella): ofrece 12 y 1 botella, señala el 6 %');
+  bien(/el 10 % del precio de venta/.test(await t(27)) && /6/.test((await opsDe(27)).join(' ')), 'L27 (Fanta, PDF sin leer, memoria 6): la cordura la deja en pregunta con 6 y 1');
+  // Las dos respuestas no se confunden con la antigua: la más probable es la que tiene sentido, y la de PDF manda sobre la memoria
+  bien(/\b3 botellas/.test(await lin(26).locator('.rc-fila-lista').innerText()) && /1\s843,66/.test(await lin(26).locator('.rc-fila-lista').innerText()), 'L26 (Fanta 3L, memoria 6, PDF 3 BOT): lista y entran 3 botellas, manda el PDF (' + (await lin(26).locator('.rc-fila-lista').innerText()).replace(/\n+/g, ' | ') + ')');
+  bien(/\b6 botellas/.test(await lin(28).locator('.rc-fila-lista').innerText()) && /958,70/.test(await lin(28).locator('.rc-fila-lista').innerText()), 'L28 (Coca 1,5 L, memoria 12, PDF 6 BOT): lista y entran 6 botellas (' + (await lin(28).locator('.rc-fila-lista').innerText()).replace(/\n+/g, ' | ') + ')');
   await pag.screenshot({ path: path.join(salida, `${perfil} 1 inicio.png`), fullPage: false });
   await pag.locator('.rc-lineas-lista').screenshot({ path: path.join(salida, `${perfil} 2 todas las lineas.png`) });
 
