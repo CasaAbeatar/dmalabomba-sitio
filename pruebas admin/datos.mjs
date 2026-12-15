@@ -14,6 +14,16 @@ export function responder(nombre, args) {
   const ok = (cuerpo) => ({ estado: 200, cuerpo });
   switch (nombre) {
     case 'fx_contexto': return ok(contexto);
+    case 'fx_hacienda_mapa': return ok({ empresas: [
+      { id: 'soc-pollos', codigo: 'pollos', nombre: 'Pollos La Bomba (prueba)', cedula: '3102000001', ambiente: 'sandbox', emision_habilitada: true, codigo_acceso: { puesto: true, largo: 6, desde: ahora },
+        ambientes: [{ ambiente: 'sandbox', llave: { archivo: 'pollos/sandbox/llave-prueba.p12', desde: '2025-03-01T00:00:00Z', hasta: '2027-03-01T00:00:00Z', revisada_en: ahora, en_almacen: true }, pin_secreto: 'P12_PIN_SANDBOX_POLLOS', usuario_secreto: 'HACIENDA_USER_SANDBOX_POLLOS', clave_secreto: 'HACIENDA_PASS_SANDBOX_POLLOS' },
+          { ambiente: 'produccion', llave: { archivo: 'pollos/produccion/llave-prueba.p12', desde: '2025-03-01T00:00:00Z', hasta: new Date(Date.now() + 25 * 86400000).toISOString(), revisada_en: ahora, en_almacen: true }, pin_secreto: 'P12_PIN_PROD_POLLOS', usuario_secreto: 'HACIENDA_USER_PROD_POLLOS', clave_secreto: 'HACIENDA_PASS_PROD_POLLOS' }],
+        eventos: [{ cuando: ahora, quien: 'Administrador de prueba', pieza: 'codigo_acceso', accion: 'ver', huella: null, detalle: 'Se mostró el código de acceso' }] },
+      { id: 'soc-soda', codigo: 'soda', nombre: 'Soda La Bomba (prueba)', cedula: '3102000002', ambiente: 'sandbox', emision_habilitada: false, codigo_acceso: { puesto: true, largo: 4, desde: ahora },
+        ambientes: [{ ambiente: 'sandbox', llave: { archivo: 'soda/sandbox/llave-prueba.p12', desde: '2025-03-01T00:00:00Z', hasta: '2027-03-01T00:00:00Z', revisada_en: ahora, en_almacen: true }, pin_secreto: 'P12_PIN_SANDBOX_SODA', usuario_secreto: 'HACIENDA_USER_SANDBOX_SODA', clave_secreto: 'HACIENDA_PASS_SANDBOX_SODA' },
+          { ambiente: 'produccion', llave: null, pin_secreto: 'P12_PIN_PROD_SODA', usuario_secreto: 'HACIENDA_USER_PROD_SODA', clave_secreto: 'HACIENDA_PASS_PROD_SODA' }], eventos: [] }] });
+    case 'fx_codigo_empresa_ver': return ok('abc123');
+    case 'fx_codigo_empresa_cambiar': return ok({ ok: true, huella: 'a1b2c3' });
     case 'fx_usuarios': return ok(usuarios);
     case 'fx_alertas': return ok({ pendientes: [], total: 0 });
     case 'fx_inv_alertas_resumen': return ok({ vencidos: 2, por_recibir: 9, vencen_pronto: 3, bajo_minimo: 4, urgente: true });

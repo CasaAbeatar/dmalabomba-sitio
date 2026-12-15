@@ -91,6 +91,7 @@ export const MODULOS = [
   { id: 'contingencia', titulo: 'Venta de contingencia', descripcion: 'Registrar lo cobrado con el talonario provisional cuando no hubo internet ni sistema', grupo: 'admin', ruta: 'admin/contingencia', icono: 'impresora', orden: 46.5, soloAdmin: true, cargar: () => import('./m_contingencia.js') },
   { id: 'avisos', titulo: 'Avisos de efectivo', descripcion: 'Quién recibe por WhatsApp el aviso cuando hay mucho efectivo en la caja, y si le llegó', grupo: 'admin', ruta: 'admin/avisos', icono: 'aviso', orden: 47, soloAdmin: true, cargar: () => import('./m_avisos.js') },
   { id: 'configuracion', titulo: 'Configuración', descripcion: 'La impresora de este aparato: papel, copias e impresión automática', grupo: 'admin', ruta: 'admin/configuracion', icono: 'impresora', orden: 55, soloAdmin: true, cargar: () => import('./m_configuracion.js') },
+  { id: 'hacienda', alias: ['llaves-hacienda'], titulo: 'Llaves de Hacienda', descripcion: 'Dónde está la llave de cada empresa, hasta cuándo vale y el código de acceso', grupo: 'admin', ruta: 'admin/llaves-hacienda', icono: 'libro', orden: 51, soloAdmin: true, cargar: () => import('./m_hacienda.js') },
   { id: 'respaldos', titulo: 'Respaldos', descripcion: 'Estado de las copias de seguridad y de la última prueba', grupo: 'admin', ruta: 'admin/respaldos', icono: 'respaldo', orden: 50, soloAdmin: true, insignia: insigniaRespaldos, cargar: () => import('./m_respaldos.js') },
 ];
 
