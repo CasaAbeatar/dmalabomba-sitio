@@ -294,3 +294,12 @@
 .rc-cuadre .ok{color:var(--verde)}.rc-cuadre .mal{color:var(--rojo-osc)}
 .rc-cuadre-est{font-size:.82rem;font-weight:700;padding:.08rem .6rem;border:1px solid currentColor;border-radius:99px}
 @media (max-width:640px){.rc-cuadre li{grid-template-columns:minmax(0,1fr);gap:.1rem}.rc-cuadre li>strong{text-align:left}}
+
+/* Cuadre de la factura en una sola línea cuando todo cuadra (15 dic 2026) */
+.rc-cuadre-linea{padding:.45rem 1rem}
+.rc-cuadre-linea summary{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;cursor:pointer;list-style:none;min-height:2.2rem}
+.rc-cuadre-linea summary::-webkit-details-marker{display:none}
+.rc-cuadre-tit{font-weight:600;font-size:1rem}
+.rc-cuadre-ver{margin-left:auto;font-size:.88rem;color:var(--verde);border:1px solid var(--linea2);border-radius:99px;padding:.2rem .8rem;background:#fff}
+.rc-cuadre-linea details[open] .rc-cuadre-ver::after{content:" (cerrar)"}
+.rc-cuadre-linea ul{margin-top:.5rem}

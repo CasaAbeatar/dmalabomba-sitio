@@ -149,7 +149,7 @@ async function abrirLista(ctx) {
   // Empresa única: la bodega y los proveedores son del grupo. La primera vez la lista muestra las facturas de las dos empresas; si la persona filtra por una, se recuerda.
   const propia = (cat.empresas || []).some((e) => e.id === ctx.app.socId) ? ctx.app.socId : null; // solo ordena los botones: la de la sesión va primero
   const g = leerLista();
-  const empresaGuardada = 'sociedad' in g ? (g.sociedad === 'todas' ? null : (cat.empresas || []).some((e) => e.id === g.sociedad) ? g.sociedad : null) : null;
+  const empresaGuardada = null; // 15 dic 2026 (orden de Emil): la lista siempre abre con las facturas de las dos empresas juntas; el filtro por empresa vale solo mientras la pantalla está abierta
   const est = {
     sociedad: empresaGuardada, q: String(g.q || ''), proveedor: String(g.proveedor || ''),
     estado: ESTADOS.some(([v]) => v === g.estado) ? g.estado : 'todas', orden: g.orden === 'recientes' || g.orden === 'lineas' ? g.orden : 'proveedor', sel: new Map(), mostrarL: 120,
@@ -550,7 +550,7 @@ export function pedirIgnorar(ctx, f, lineas, alTerminar) {
    Ventana de una factura: recibir sus líneas
    ===================================================================================================================== */
 // 4 dic 2026 (orden de Emil): cuadre de la factura a la vista. El monto completo de la factura (XML y PDF) contra lo que entra al inventario, lo que se marcó «No es de inventario» y lo que falta recibir.
-function panelCuadre(c) {
+export function panelCuadre(c) {
   if (!c || c.xml_total == null) return null;
   const fila = (txt, monto, nota, tono) => h('li', h('span', txt, nota ? h('small.tenue', ' · ' + nota) : null), h('strong.cifra' + (tono ? '.' + tono : ''), monto));
   const xmlOk = c.cuadra_xml !== false, entraOk = c.cuadra_entrada !== false, pdf = c.pdf?.estado;
@@ -564,9 +564,11 @@ function panelCuadre(c) {
   if (Number(c.ignoradas_n) > 0) filas.push(fila('Marcado «No es de inventario» (sin IVA)', money(c.ignoradas_neto), c.ignoradas_n === 1 ? '1 línea' : c.ignoradas_n + ' líneas'));
   if (Number(c.pendientes_n) > 0) filas.push(fila('Falta recibir (sin IVA)', money(c.pendientes_neto), c.pendientes_n === 1 ? '1 línea' : c.pendientes_n + ' líneas'));
   filas.push(h('li', h('span', 'Total del PDF'), h('strong' + (pdf === 'coincide' ? '.ok' : pdf === 'no_encontrado' ? '.mal' : '.tenue'), pdf === 'coincide' ? 'Coincide con el XML' : pdf === 'no_encontrado' ? 'No se encontró ese total en el PDF: revíselo' : 'Esta factura no trae PDF con texto')));
-  return h('section.rc-cuadre', { 'aria-label': 'Cuadre de la factura' },
-    h('h3', 'Cuadre de la factura', h('span.rc-cuadre-est' + (todoOk ? '.ok' : '.mal'), todoOk ? 'Todo cuadra' : 'Revise')),
-    h('ul', filas));
+  // 15 dic 2026 (orden de Emil): si todo cuadra, el cuadre es una sola línea («Todo cuadra») y el detalle queda cerrado detrás de «Ver el detalle»; si algo no cuadra, se muestra abierto.
+  const cab = h('h3', 'Cuadre de la factura', h('span.rc-cuadre-est' + (todoOk ? '.ok' : '.mal'), todoOk ? 'Todo cuadra' : 'Revise'));
+  if (!todoOk) return h('section.rc-cuadre', { 'aria-label': 'Cuadre de la factura' }, cab, h('ul', filas));
+  return h('section.rc-cuadre.rc-cuadre-linea', { 'aria-label': 'Cuadre de la factura' },
+    h('details', h('summary', h('span.rc-cuadre-tit', 'Cuadre de la factura'), h('span.rc-cuadre-est.ok', 'Todo cuadra'), h('span.rc-cuadre-ver', 'Ver el detalle')), h('ul', filas)));
 }
 
 export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas = false, soloLineas = null, alRecibir = null, alFin = null, siguiente = null } = {}) {
