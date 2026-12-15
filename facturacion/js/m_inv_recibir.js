@@ -771,12 +771,12 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
     const otras = lineas.filter((l) => l.estado !== 'pendiente');
     const formas = [];
     // Línea hermana (15 dic 2026): otra línea de la misma factura con la misma descripción base o el mismo precio por unidad de factura; se compara su conversión (la de ahora si está por recibir, la recibida si ya se recibió)
-    const hermanasDe = (l0) => {
+    const hermanasDe = (l0, a0 = null) => { // a0: artículo de la línea; si ambas líneas ya tienen artículo, la hermana debe ser el mismo artículo (mismo precio o nombre pero otro producto no es hermana)
       const base = baseDescripcion(l0.descripcion), pu = Number(l0.costo_unitario_factura);
       return lineas.filter((x) => x.linea !== l0.linea && x.estado !== 'ignorada' && Number(x.cantidad) > 0
           && ((base && baseDescripcion(x.descripcion) === base) || (pu > 0 && Math.abs(Number(x.costo_unitario_factura) - pu) <= pu * 0.0005)))
-        .map((x) => { const fm = formas.find((y) => y.linea === x.linea); return { linea: x.linea, recibida: x.estado === 'recibida', factor: fm ? fm.factorActual() : x.estado === 'recibida' && x.recepcion ? Number(x.recepcion.factor) : NaN }; })
-        .filter((x) => Number.isFinite(x.factor) && x.factor > 0);
+        .map((x) => { const fm = formas.find((y) => y.linea === x.linea); return { linea: x.linea, recibida: x.estado === 'recibida', art: fm ? fm.articuloId() : (x.recepcion && x.recepcion.articulo_id) || (x.sugerencia && x.sugerencia.articulo_id) || null, factor: fm ? fm.factorActual() : x.estado === 'recibida' && x.recepcion ? Number(x.recepcion.factor) : NaN }; })
+        .filter((x) => Number.isFinite(x.factor) && x.factor > 0 && !(a0 && x.art && a0 !== x.art));
     };
     pend.forEach((l) => formas.push(formaLinea(f, l, puede, hermanasDe)));
     formas.filter((x) => x.marcarHermanas()).forEach((x) => x.repintar()); // primero se marcan todas, después se repintan las que cambiaron
@@ -903,6 +903,7 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
     const pdf = l.pdf && l.pdf.estado ? l.pdf : null;
     const pdfOk = !!pdf && pdf.estado === 'confirmado' && Number(pdf.factor) > 0;
     // Lectura del empaque por Claude (fact.inv_pdf_ia_cache). Solo PROPONE: con confianza alta y una cita del PDF puede ser el valor de partida; si no, es una pregunta con respuestas calculadas.
+    const pdfLect = pdf ? (pdf.estado_lectura || pdf.estado) : ''; // 'leida' (el PDF trae la línea pero no informa el empaque) o 'sin_leer'; 'estado' sigue siendo el del lector de la línea
     const iae = l.ia_empaque && Number(l.ia_empaque.factor) > 0 ? l.ia_empaque : null;
     const iaAlta = !!iae && iae.confianza === 'alta' && iae.evidencia_en_pdf === true && String(iae.evidencia || '').length > 5; // «lista» solo con confianza alta Y una cita que de verdad está en el PDF
     const iaTexto = (f) => 'Claude lee el empaque y propone ' + num(iae.factor, 6) + ' (confianza ' + iae.confianza + '): «' + String(iae.evidencia || 'sin cita').slice(0, 140) + '». Aquí hay ' + num(f, 6) + '.';
@@ -1041,7 +1042,8 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
     let sem = { nivel: 'rojo', razon: '' };
     // Dos renglones para que la persona verifique contra el PDF: qué conclusión se sacó y la línea tal como viene impresa
     function pdfTextos() {
-      if (pdf && pdf.estado === 'sin_leer') return { l1: 'PDF sin leer: no se encontró esta línea en el PDF.', l2: '', mal: true };
+      if (pdfLect === 'sin_leer') return { l1: 'PDF sin leer: no se encontró esta línea en el PDF.', l2: '', mal: true };
+      if (pdfLect === 'leida' && pdf.estado !== 'confirmado') return { l1: 'El PDF trae la línea igual que la factura y no informa el empaque: la conversión la deciden el nombre, la prueba de cordura y su respuesta.', l2: pdf.linea_pdf ? 'En el PDF: «' + pdf.linea_pdf + '»' : '', mal: false };
       if (!pdf || !pdf.linea_pdf || pdf.estado === 'sin_pista' || pdf.estado === 'sin_pdf') return { l1: '', l2: '', mal: false };
       const dice = pdf.regla === 'femsa_sub_unidad' ? 'cada unidad cobrada trae ' + num(pdf.factor, 6) : 'el precio por unidad es ' + costoTxt(pdf.precio_pdf);
       const nombre = pdf.factor_texto != null ? 'el nombre dice ' + num(pdf.factor_texto, 6) : 'el nombre no dice nada';
@@ -1120,7 +1122,7 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
       const fv = leerFactor();
       if (!Number.isFinite(fv) || fv <= 0) return null;
       if (pdfOk && fv === Number(pdf.factor)) return null; // el PDF confirmado manda sobre lo que use otra línea
-      return hermanasDe(l).find((x) => Math.abs(x.factor - fv) > 1e-9) || null;
+      return hermanasDe(l, art ? art.id : null).find((x) => Math.abs(x.factor - fv) > 1e-9) || null;
     };
     const textoHerm = (hc, fv) => 'La línea ' + hc.linea + ' de esta factura, igual a esta, usa ' + num(hc.factor, 6) + (hc.recibida ? ' (ya recibida)' : '') + ' y aquí hay ' + num(fv, 6) + '.';
     // Marca la línea hermana SIN repintar (así todas las líneas de una factura se marcan con lo que cada una traía, antes de que alguna cambie su conversión). Devuelve si cambió.
@@ -1190,7 +1192,7 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
       costoAviso, relEl, destAviso, mas, ayuda, panelAcc, zona);
     let abierta = null, tocada = Boolean(memoria.get(l.linea)?.tocada2); // abierta: se abre sola si hay algo que revisar, salvo que la persona la haya abierto o cerrado
     if (memoria.has(l.linea) && memoria.get(l.linea).abierta != null) abierta = memoria.get(l.linea).abierta;
-    const esSegura = () => !pideFijo && (sem.nivel === 'verde' || sem.nivel === 'ambar' && !sem.pide && !sug.no_inventario && !sem.bloquea && !!rubro.value && sug.fuente !== 'servicio' && !!(sug.categoria_id || art) && (grupoDeRubro(rubro.value) || (art && grupoDe(cat, art)) || '') !== 'unitario');
+    const esSegura = () => !pideFijo && !(pdfLect === 'sin_leer' && sug.fuente !== 'memoria') && (sem.nivel === 'verde' || sem.nivel === 'ambar' && !sem.pide && !sug.no_inventario && !sem.bloquea && !!rubro.value && sug.fuente !== 'servicio' && !!(sug.categoria_id || art) && (grupoDeRubro(rubro.value) || (art && grupoDe(cat, art)) || '') !== 'unitario');
     function pintarSem() {
       marcarHermanas();
       sem = evaluarSem();
@@ -1199,7 +1201,7 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
       // Dos respuestas calculadas (solo presentación): se recalculan con lo último que se sabe (conversión escrita, costo de las compras anteriores)
       const rc = art && refCosto.get(art.id), hist = rc && rc.hay && Number(rc.lotes_anteriores) >= 1 ? Number(rc.costo_medio_anterior) : 0;
       histCosto = hist;
-      ops = opcionesDeConversion({ l, art: artConv(), pres, pdf, pdfOk, sug, ia, factorInicial, hist, fmt: costoCorto, unidadFac: uFac(l), venta: ventaDe(), hermana: hermanaConf || (hermanasDe(l)[0] || null), iaEmp: iae });
+      ops = opcionesDeConversion({ l, art: artConv(), pres, pdf, pdfOk, sug, ia, factorInicial, hist, fmt: costoCorto, unidadFac: uFac(l), venta: ventaDe(), hermana: hermanaConf || (hermanasDe(l, art ? art.id : null)[0] || null), iaEmp: iae });
       if (!esSegura()) fuePregunta = true;
       modo = fuePregunta ? 'pregunta' : 'lista';
       // Qué es la línea: se calcula una vez; la respuesta más probable ya queda cargada (si el estado no la tiene, se aplica) y la persona puede tocar otra
@@ -1648,6 +1650,7 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
       segura: esSegura,
       enLista: () => modo === 'lista',
       // Para la prueba de cordura y las líneas hermanas de la misma factura
+      articuloId: () => (art ? art.id : null),
       factorActual: () => (art && !enColones() ? leerFactor() : NaN),
       referencias: () => (art && refProm.get(art.id)) || Promise.resolve(),
       marcarHermanas, repintar: () => pintarSem(),

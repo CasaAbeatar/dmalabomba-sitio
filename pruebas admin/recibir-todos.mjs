@@ -86,13 +86,18 @@ const lineas = [
   { ...L(34, 'COCA COLA 355 ML PET IA ALTA', 2, 'Unid', 10619.47, '2202100000061', sv('a-coca2', 'Coca-Cola 355 mL', 'botella', 12, 'c-gas')), ia_empaque: { tipo_empaque: 'paquete', sub_unidades: 12, factor: 12, confianza: 'alta', evidencia_en_pdf: true, nivel: 1, evidencia: 'PDF: CJ 12 UN x 355 ML por caja' } },
   { ...L(35, 'COCA COLA 355 ML PET IA ALTA OTRO', 2, 'Unid', 10619.47, '2202100000062', sv('a-coca2', 'Coca-Cola 355 mL', 'botella', 12, 'c-gas')), ia_empaque: { tipo_empaque: 'paquete', sub_unidades: 6, factor: 6, confianza: 'alta', evidencia_en_pdf: true, nivel: 2, evidencia: 'PDF: PAQ 6 UN x 355 ML' } },
   { ...L(38, 'COCA COLA 355 ML PET IA SIN CITA', 2, 'Unid', 10000, '2202100000065', sg('cabys', { categoria_id: 'c-gas', categoria: 'Gaseosas y refrescos' })), ia_empaque: { tipo_empaque: 'paquete', sub_unidades: 6, factor: 6, confianza: 'alta', evidencia_en_pdf: false, nivel: 3, evidencia: 'cita que no esta en el PDF' } },
+  // PDF sin leer y sin memoria del proveedor: no sale lista (con memoria, L37, sí)
+  L(39, 'COCA COLA 355 ML PET SIN LEER SIN MEMORIA', 2, 'Unid', 10619.47, '2202100000066', sv('a-coca2', 'Coca-Cola 355 mL', 'botella', 12, 'c-gas', 'articulo_cabys'), { estado: 'sin_pista', estado_lectura: 'sin_leer', confianza: 'baja', regla: 'generico', motivo: 'No se encontro la linea en el PDF.' }),
+  // Mismo precio y otro artículo: no son hermanas aunque usen otra conversión
+  L(40, 'SERVILLETAS PAQUETE A', 2, 'Unid', 3000, '2202100000067', sv('a-serv', 'Servilletas ECO', 'paquete', 1, 'c-des')),
+  L(41, 'PAN BLANCO GRANDE B', 2, 'Unid', 3000, '2202100000068', sv('a-pan', 'Pan blanco grande 550 g', 'unidad', 4, 'c-gas')),
   // El PDF trae la línea pero no informa el empaque (lector genérico) y el PDF sin leer: se dice con claridad
   L(36, 'COCA COLA 355 ML PET PDF LEIDO', 2, 'Unid', 10619.47, '2202100000063', sv('a-coca2', 'Coca-Cola 355 mL', 'botella', 12, 'c-gas'),
-    { estado: 'leida', confianza: 'alta', regla: 'generico', empaque_pdf: 'no_informa', motivo: 'El PDF trae la linea igual que la factura pero no informa el empaque.', linea_pdf: '2 COCA COLA 355 ML PET PDF LEIDO 5,309.74 10,619.47' }),
+    { estado: 'sin_pista', estado_lectura: 'leida', confianza: 'alta', regla: 'generico', empaque_pdf: 'no_informa', motivo: 'El PDF trae la linea igual que la factura pero no informa el empaque.', linea_pdf: '2 COCA COLA 355 ML PET PDF LEIDO 5,309.74 10,619.47' }),
   L(37, 'COCA COLA 355 ML PET PDF SIN LEER', 2, 'Unid', 10619.47, '2202100000064', sv('a-coca2', 'Coca-Cola 355 mL', 'botella', 12, 'c-gas'),
-    { estado: 'sin_leer', confianza: 'baja', regla: 'generico', motivo: 'No se encontro la linea en el PDF.' }),
+    { estado: 'sin_pista', estado_lectura: 'sin_leer', confianza: 'baja', regla: 'generico', motivo: 'No se encontro la linea en el PDF.' }),
 ];
-const ESPERADO = { 1: 'lista', 2: 'sin pista', 3: 'que', 4: 'sin pista', 5: 'que', 6: 'lista', 7: 'que', 8: 'noinv', 9: 'lista', 10: 'lista', 11: 'lista', 12: 'lista', 13: 'noinv', 14: 'lista', 15: 'lista', 16: 'lista', 17: 'conv', 18: 'costo', 19: 'que+conv', 20: 'que', 21: 'sin pista', 22: 'lista', 23: 'lista', 24: 'cord', 25: 'cord', 26: 'lista', 27: 'cord', 28: 'lista', 29: 'cord', 30: 'cord', 31: 'cord', 32: 'cord', 33: 'cord', 34: 'lista', 35: 'cord', 36: 'lista', 37: 'lista', 38: 'que' };
+const ESPERADO = { 1: 'lista', 2: 'sin pista', 3: 'que', 4: 'sin pista', 5: 'que', 6: 'lista', 7: 'que', 8: 'noinv', 9: 'lista', 10: 'lista', 11: 'lista', 12: 'lista', 13: 'noinv', 14: 'lista', 15: 'lista', 16: 'lista', 17: 'conv', 18: 'costo', 19: 'que+conv', 20: 'que', 21: 'sin pista', 22: 'lista', 23: 'lista', 24: 'cord', 25: 'cord', 26: 'lista', 27: 'cord', 28: 'lista', 29: 'cord', 30: 'cord', 31: 'cord', 32: 'cord', 33: 'cord', 34: 'lista', 35: 'cord', 36: 'lista', 37: 'lista', 38: 'que', 39: 'sinleer', 40: 'lista', 41: 'lista' };
 const total = lineas.reduce((s, x) => s + x.subtotal_crc, 0);
 const cuadre = { xml_total: total * 1.13, xml_neto: total, xml_iva: total * 0.13, lineas_total: total, cuadra_xml: true, cuadra_entrada: true, recibidas_n: 0, recibidas_entrado: 0, recibidas_neto: 0, ignoradas_n: 0, pendientes_n: lineas.length, pendientes_neto: total, pdf: { estado: 'coincide' } };
 const datosApp = { cat, arts, hoy };
@@ -179,6 +184,7 @@ for (const [perfil, vista, tactil] of [['escritorio', { width: 1280, height: 150
   bien(/Claude lee el empaque y propone 6 \(confianza alta\)/.test(await t(35)) && /PAQ 6 UN/.test(await t(35)), 'L35 (IA alta con cita pero distinta a lo recordado): pregunta, no se aplica por su cuenta');
   bien(!/Claude lee el empaque/.test(await lin(34).innerText()), 'L34 (IA alta y de acuerdo con lo recordado): lista, sin ruido');
   bien(/¿Qué es\?/.test(await t(38)) && !(await lin(38).locator('.rc-fila-lista:visible').count()), 'L38 (IA alta pero su cita no está en el PDF): no sale lista por la IA');
+  bien(!(await lin(39).locator('.rc-fila-lista:visible').count()) && !/línea 4[01] de esta factura/.test(await lin(40).innerText() + await lin(41).innerText()), 'L39 (PDF sin leer, sin memoria) no sale lista; L40 y L41 (mismo precio, otro artículo) no se marcan hermanas');
   await pag.locator('summary:has-text("Cuadre de la factura")').first().click(); await pag.waitForTimeout(200); if (!(await pag.locator('.rc-leyo-lista').count())) await pag.locator('.rc-leyo-det summary').first().click(); await pag.waitForTimeout(300);
   const leyoTxt = await pag.locator('.rc-leyo-lista').first().innerText();
   bien(/Línea 36[\s\S]*?no informa el empaque[\s\S]*?Línea 37/.test(leyoTxt), 'L36: «Ver cómo leí la factura» dice que el PDF trae la línea y no informa el empaque');
