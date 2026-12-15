@@ -1176,12 +1176,18 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
       const donde = ubic.value ? (ubic.selectedOptions[0]?.textContent || '') : '';
       // Fila compacta (línea lista)
       lPunto.className = 'rc-punto ' + sem.nivel;
-      lNom.textContent = nom; lPres.textContent = art && !enColones() ? '' : presTxt ? ' · ' + presTxt : '';
+      // 15 dic 2026 (Emil): lo primero que se ve es el producto TAL COMO LO DICE LA FACTURA; a dónde entra (artículo o rubro) va aparte, en su propia línea
+      const textoFactura = String(l.descripcion || '').replace(/\s+/g, ' ').trim();
+      const destinoTxt = nom && textoFactura.toLowerCase() !== String(nom).toLowerCase() ? nom : '';
+      lNom.textContent = textoFactura || nom;
+      lPres.textContent = '';
+      if (destinoTxt) lPres.replaceChildren(h('small.rc-entra', 'Entra como: ', h('b', destinoTxt), presTxt && !(art && !enColones()) ? ' · ' + presTxt : ''));
+      else lPres.textContent = art && !enColones() ? '' : presTxt ? ' · ' + presTxt : '';
       lCant.textContent = art && !enColones() && entran > 0 ? num(entran, 3) + ' ' + unidadTxt(art.unidad, entran) : num(l.cantidad, 3) + ' ' + uFac(l);
       lCosto.replaceChildren(enColones() ? monto(money(valorLinea()), 'en total') : c != null && c > 0 ? monto(costoTxt(c), 'cada una') : '');
       // Pregunta (línea con duda): «¿Qué es?» y «¿Cuánto entra?», cada una con sus respuestas ya calculadas y un solo botón al final
       qPunto.className = 'rc-punto ' + sem.nivel;
-      qNom.textContent = nom;
+      qNom.textContent = String(l.descripcion || '').replace(/\s+/g, ' ').trim() || nom;
       qDec.textContent = ' · ' + ((queSel ? queSel.tipo === 'no_inv' : sug.no_inventario && sem.nivel === 'rojo') ? 'parece que no es de inventario' : 'hay que decidir');
       const pd = unidadDelPdf(pdf, l.cantidad), pdfTxt = pd ? pd.texto : pdf && pdf.linea_pdf && pdf.estado !== 'sin_pdf' && pdf.estado !== 'sin_pista' ? String(pdf.linea_pdf).slice(0, 48) : '';
       const paq = /(caja|bolsa|fardo|bulto|paquete|empaque) de \d+/.exec(pres.texto || '');

@@ -403,3 +403,7 @@
 
 .rc-lin .rc-punto.verde{background:#1f7a4d}
 @media (min-width:861px){.rc-q-izq{flex-wrap:nowrap}.rc-q-dest{min-width:0}.rc-q-izq .btn{flex:0 0 auto}}
+
+/* 15 dic 2026: producto como lo dice la factura arriba; «Entra como» debajo */
+.rc-entra{display:block;margin-top:2px;font-weight:400;color:var(--tinta2);font-size:.86em}
+.rc-entra b{font-weight:600;color:var(--tinta)}
