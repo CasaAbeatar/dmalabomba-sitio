@@ -140,8 +140,52 @@ export function unidadDelPdf(pdf, cantidad) {
 }
 // Costo para leer de un vistazo: ₡15,36 (con más decimales solo si es menos de ₡10)
 const costoCorto = (n) => (Number(n) >= 10 ? money(n) : costoTxt(n));
-const PRIORIDAD_ORIGEN = { pdf: 0, memoria: 1, nombre: 2, ia: 3, sistema: 4, suelta: 5 };
-const ORIGEN_TXT = { pdf: 'coincide con el PDF', memoria: 'la vez pasada se usó así', nombre: 'lo dice el nombre', ia: 'lo propone Claude', sistema: 'lo que ya estaba cargado', suelta: 'unidades sueltas' };
+const PRIORIDAD_ORIGEN = { pdf: 0, memoria: 1, nombre: 2, unidad: 2.5, ia: 3, sistema: 4, suelta: 5 };
+const ORIGEN_TXT = { pdf: 'coincide con el PDF', memoria: 'la vez pasada se usó así', nombre: 'lo dice el nombre', unidad: 'es la unidad que cobra la factura', ia: 'lo propone Claude', sistema: 'lo que ya estaba cargado', suelta: 'unidades sueltas' };
+
+/* ---------- Peso, volumen y empaque que dice el nombre, llevados a la unidad del artículo (16 dic 2026) ---------- */
+const MASA = { kg: 1000, kgs: 1000, kilo: 1000, kilos: 1000, g: 1, gr: 1, grs: 1, gramo: 1, gramos: 1, lb: 453.592, lbs: 453.592, libra: 453.592, libras: 453.592, oz: 28.3495 };
+const VOL = { l: 1000, lt: 1000, lts: 1000, litro: 1000, litros: 1000, ml: 1, cc: 1, gal: 3785.41, galon: 3785.41, galones: 3785.41 };
+const UNIDAD_ART = { kg: ['m', 1000], g: ['m', 1], litro: ['v', 1000], ml: ['v', 1] }; // dimensión y cuántos g o mL tiene la unidad del artículo
+const redondea6 = (n) => Math.round(Number(n) * 1e6) / 1e6;
+// Cuántas unidades del artículo trae UNA unidad de la factura según su nombre: «1/25KG» -> 25 kg, «2/9 KG» -> 18 kg, «1000G» -> 1 kg, «1/50UN» -> 50.
+// unidadFac es lo que cobra la factura (kg, gal, lt…): si es peso o volumen, esa unidad también cuenta.
+export function factoresDeNombre(desc, unidadArt, unidadFac = '') {
+  const res = [], poner1 = (f, origen) => { const n = redondea6(f); if (n > 0 && n <= 99999 && !res.some((x) => x.f === n)) res.push({ f: n, origen }); };
+  const a = UNIDAD_ART[unidadArt];
+  let t = ' ' + norm(desc).replace(/(\d),(\d)/g, '$1.$2') + ' ';
+  const mide = (cant, un) => {
+    if (a && MASA[un] != null && a[0] === 'm') return cant * MASA[un] / a[1];
+    if (a && VOL[un] != null && a[0] === 'v') return cant * VOL[un] / a[1];
+    return null;
+  };
+  const cuenta = !a && ['unidad', 'paquete', 'caja', 'bolsa', 'botella', 'lata'].includes(unidadArt);
+  t = t.replace(/(?<![\w.])(\d{1,3})\s?\/\s?(\d+(?:\.\d+)?)\s?(kgs?|gr?s?|lbs?|oz|lts?|l|ml|gal|un|und|u)(?![a-z])/g, (m, n, c, un) => { const tot = Number(n) * Number(c); if (/^(un|und|u)$/.test(un)) { if (cuenta) poner1(tot, 'nombre'); } else { const f = mide(tot, un); if (f != null) poner1(f, 'nombre'); } return ' '; });
+  t.replace(/(?<![\w.\/])(\d+(?:\.\d+)?)\s?(kgs?|kilos?|gramos?|gr?s?|lbs?|libras?|oz|litros?|lts?|l|ml|cc|gal(?:on(?:es)?)?)(?![a-z])/g, (m, c, un) => { const f = mide(Number(c), un); if (f != null) poner1(f, 'nombre'); return ' '; });
+  const u = norm(unidadFac).replace(/\./g, '');
+  const f1 = mide(1, u === 'unid' ? '' : u);
+  if (f1 != null) poner1(f1, 'unidad');
+  return res;
+}
+
+/* ---------- Artículos parecidos por nombre (para «¿Qué es?») ---------- */
+const PARADAS = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'con', 'sin', 'por', 'para', 'y', 'en', 'paq', 'paquete', 'caja', 'bolsa', 'unid', 'und', 'gde', 'grande', 'peq', 'kilo', 'kg', 'gr', 'grs', 'ml', 'lt']);
+const fichas = (s) => norm(s).replace(/[^a-z0-9ñ ]/g, ' ').split(' ').filter((w) => w.length >= 3 && !/^\d/.test(w) && !PARADAS.has(w));
+const parecen = (x, y) => x === y || (x.length >= 4 && y.length >= 4 && (x.startsWith(y) || y.startsWith(x)));
+// Devuelve [{ art, puntaje }] de mayor a menor parecido (0 a 100); solo artículos que comparten al menos una palabra con la línea
+export function articulosParecidos(desc, articulos, { categoriaId = '', max = 3 } = {}) {
+  const a = fichas(desc); if (!a.length) return [];
+  const sal = [];
+  for (const art of articulos || []) {
+    if (!art || art.activo === false || art.unidad === 'colon') continue;
+    const b = fichas(art.nombre); if (!b.length) continue;
+    const comunes = a.filter((x) => b.some((y) => parecen(x, y))).length;
+    if (!comunes) continue;
+    const puntaje = Math.round(100 * comunes / Math.sqrt(a.length * b.length)) + (categoriaId && art.categoria_id === categoriaId ? 10 : 0);
+    if (puntaje >= 40) sal.push({ art, puntaje: Math.min(puntaje, 100) });
+  }
+  return sal.sort((x, y) => y.puntaje - x.puntaje).slice(0, max);
+}
 // Compara un costo con el de las compras anteriores: { texto, tono } (tono: ok si es igual, mal si se aleja mucho)
 export function compararCosto(costo, hist, fmt) {
   if (!(hist > 0) || !(costo > 0)) return { texto: 'Sin compras anteriores para comparar', tono: '' };
@@ -152,7 +196,7 @@ export function compararCosto(costo, hist, fmt) {
   const pct = Math.round(Math.abs(r - 1) * 100);
   return { texto: pct + ' % ' + (r < 1 ? 'más barato' : 'más caro') + ' que las compras anteriores' + ref, tono: pct <= 15 ? '' : 'mal' };
 }
-// Devuelve hasta dos opciones { factor, probable, titulo, entra, costo, compara, tono, origenes }. Menos de dos conversiones distintas = no hay pregunta que hacer (vacío).
+// Devuelve hasta dos opciones { factor, probable, unica, titulo, entra, costo, compara, tono, origenes }. Con una sola conversión creíble devuelve esa como propuesta única (unica = true) para confirmarla en una línea.
 export function opcionesDeConversion({ l, art, pres, pdf, pdfOk, sug, ia, factorInicial, hist, fmt, unidadFac }) {
   if (!art || art.unidad === 'colon') return [];
   const cantidad = Number(l.cantidad), subtotal = Number(l.subtotal_crc);
@@ -168,8 +212,8 @@ export function opcionesDeConversion({ l, art, pres, pdf, pdfOk, sug, ia, factor
   if (pack) agrega(pack[1], 'nombre');
   if (ia && ia.factor != null) agrega(ia.factor, 'ia');
   if (Number.isFinite(factorInicial)) agrega(factorInicial, 'sistema');
+  for (const x of factoresDeNombre(l.descripcion, art.unidad, unidadFac)) agrega(x.f, x.origen);
   agrega(1, 'suelta');
-  if (cand.size < 2) return [];
   const costoDe = (f) => Math.round(subtotal / (cantidad * f) * 1e5) / 1e5;
   const clave = (f) => {
     const o = cand.get(f), prio = Math.min(...[...o].map((x) => PRIORIDAD_ORIGEN[x]));
@@ -181,7 +225,7 @@ export function opcionesDeConversion({ l, art, pres, pdf, pdfOk, sug, ia, factor
   return dos.map((f, i) => {
     const total = Math.round(cantidad * f * 1000) / 1000, c = costoDe(f), cmp = compararCosto(c, hist, fmt);
     const titulo = f === 1 ? num(cantidad, 3) + ' ' + unidadTxt(art.unidad, total) : num(cantidad, 3) + ' ' + noun + (cantidad === 1 ? '' : 's') + ' de ' + num(f, 6);
-    return { factor: f, probable: i === 0, titulo, entra: 'Entran ' + num(total, 3) + ' ' + unidadTxt(art.unidad, total), costo: c, compara: cmp.texto, tono: cmp.tono, origenes: [...cand.get(f)].sort((a, b) => PRIORIDAD_ORIGEN[a] - PRIORIDAD_ORIGEN[b]).map((x) => ORIGEN_TXT[x]) };
+    return { factor: f, probable: i === 0, unica: dos.length === 1, titulo, entra: 'Entran ' + num(total, 3) + ' ' + unidadTxt(art.unidad, total), costo: c, compara: cmp.texto, tono: cmp.tono, origenes: [...cand.get(f)].sort((a, b) => PRIORIDAD_ORIGEN[a] - PRIORIDAD_ORIGEN[b]).map((x) => ORIGEN_TXT[x]) };
   });
 }
 
@@ -828,6 +872,7 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
     const enColones = () => !!art && art.unidad === 'colon';
     const valorLinea = () => Math.round(Number(l.subtotal_crc) * 100) / 100; // lo que cuesta la línea sin IVA, en colones
     const pres = leerPresentacion(l.descripcion, uFac(l));
+    const nombreBonito = pres.nombre.replace(/(^|\s)(\p{L})/gu, (m, a, b) => a + b.toUpperCase()); // «Sunfrut ora» -> «Sunfrut Ora»
     const nombreArt = h('strong.inv-art-nombre');
     const btnArt = h('button.btn', { type: 'button', onclick: () => escogerArticulo() }, 'Escoger artículo');
     // Rubro (de él salen la categoría, dónde se guarda y cuánto dura). El select vive fuera de la pantalla como modelo; lo que se ve es el buscador de rubros.
@@ -894,6 +939,7 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
         const nuevo = await inv.productoArticulo(pr.id, rubro.value, l.cabys || '', unidadSugerida(uFac(l)));
         prodLista = null; ctx.articulos.olvidar(); articulos = await ctx.articulos.lista(true);
         art = articulos.find((a) => a.id === nuevo.id) || nuevo;
+        if (queNec) queSel = { id: 'otra', tipo: 'otra' };
         pintarArticulo(true); pintarBotones(); cambio(); guardarEstado();
         prodInput.value = pr.nombre;
         prodEco.textContent = 'Emparentado con «' + pr.nombre + '». Con «Recordar» marcado, lo que este proveedor traiga con este nombre entrará solo a este producto.'; prodEco.className = 'inv-eco';
@@ -932,6 +978,7 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
         ...(cat.categorias || []).filter((c) => c.activo !== false && c.grupo === g).sort((x, y) => String(x.nombre).localeCompare(String(y.nombre), 'es')).map((c) => h('option', { value: c.id }, c.nombre)))));
     buscar.value = rubro.value || '';
     buscar.addEventListener('change', () => {
+      if (!aplicandoQue && queNec) queSel = { id: 'otra', tipo: 'otra' };
       const c = (cat.categorias || []).find((x) => x.id === buscar.value);
       if (!c) { rubro.value = ''; rubro.dispatchEvent(new Event('change')); return; }
       errorRubro.textContent = ''; bolsa = c.grupo; llenarRubros(c.grupo); rubro.value = c.id; rubro.dispatchEvent(new Event('change'));
@@ -997,10 +1044,19 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
     const vistaLista = h('div.rc-fila-lista', lPunto, h('span.rc-l-nom', lNom, lPres), lCant, lCosto, h('span.rc-l-est', 'lista'), lAcc);
     const qPunto = h('span.rc-punto', { 'aria-hidden': 'true' }), qNom = h('strong.rc-q-nom'), qDec = h('span.rc-q-dec');
     const qFac = h('p.rc-q-fac'), qRazon = h('p.rc-q-razon'), opsEl = h('div.rc-ops', { role: 'group', 'aria-label': 'Respuestas posibles de la línea ' + l.linea });
+    const queTit = h('p.rc-q-pregunta'), queEl = h('div.rc-ops.rc-ops-que', { role: 'group', 'aria-label': '¿Qué es la línea ' + l.linea + '?' });
+    const buscaIn = h('input.campo.rc-busca-in', { type: 'text', autocomplete: 'off', placeholder: 'Escriba para buscar el artículo (ej. servilleta)…', 'aria-label': 'Buscar el artículo de la línea ' + l.linea });
+    const buscaRes = h('div.rc-busca-res', { role: 'listbox', hidden: true });
+    const buscaEl = h('div.rc-busca', { hidden: true }, buscaIn, buscaRes);
+    const queBloque = h('div.rc-bloque.rc-bloque-que', { hidden: true }, queTit, buscaEl, queEl);
+    const convTit = h('p.rc-q-pregunta');
+    const convBloque = h('div.rc-bloque.rc-bloque-conv', { hidden: true }, convTit, opsEl);
     const qOtra = h('p.rc-q-otra', { hidden: true }), qBloq = h('p.rc-q-bloq', { role: 'alert', hidden: true });
     const qDest = h('span.rc-q-dest'), qIzq = h('div.rc-q-izq', qDest), qAcc = h('div.rc-q-acc');
-    const vistaPregunta = h('div.rc-pregunta', h('div.rc-q-tit', qPunto, qNom, qDec), qFac, qRazon, opsEl, qOtra, qBloq, h('div.rc-q-pie', qIzq, qAcc));
+    const vistaPregunta = h('div.rc-pregunta', h('div.rc-q-tit', qPunto, qNom, qDec), qFac, qRazon, queBloque, convBloque, qOtra, qBloq, h('div.rc-q-pie', qIzq, qAcc));
     let modo = 'lista', fuePregunta = false, opcionTocada = false, aplicando = false, factorInicial = NaN, ops = [];
+    // «¿Qué es?» (16 dic 2026): las respuestas calculadas de qué artículo o rubro es la línea. queSel = la respuesta tocada (o la más probable ya cargada); queNec se queda una vez que la pregunta se hizo.
+    let queOps = null, queSel = null, queNec = false, propOk = false, aplicandoQue = false, convResp = true, histCosto = 0;
     const destAviso = h('small.rc-dest-aviso', { role: 'status' }); // destino sugerido por la categoría; si se escoge otro, avisa sin bloquear
     // Botones de acción: «Recibir esta línea» (una sola línea, una sola clave), «No es de inventario» (un toque) y «Cambiar» (abre la fila de una verde)
     const btnUna = h('button.btn.rc-recibir-una', { type: 'button' }, 'Recibir esta línea');
@@ -1065,18 +1121,31 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
       el.dataset.semaforo = sem.nivel;
       // Dos respuestas calculadas (solo presentación): se recalculan con lo último que se sabe (conversión escrita, costo de las compras anteriores)
       const rc = art && refCosto.get(art.id), hist = rc && rc.hay && Number(rc.lotes_anteriores) >= 1 ? Number(rc.costo_medio_anterior) : 0;
-      ops = opcionesDeConversion({ l, art, pres, pdf, pdfOk, sug, ia, factorInicial, hist, fmt: costoCorto, unidadFac: uFac(l) });
+      histCosto = hist;
+      ops = opcionesDeConversion({ l, art: artConv(), pres, pdf, pdfOk, sug, ia, factorInicial, hist, fmt: costoCorto, unidadFac: uFac(l) });
       if (!esSegura()) fuePregunta = true;
       modo = fuePregunta ? 'pregunta' : 'lista';
-      // Una duda con dos respuestas posibles arranca con la más probable ya cargada en los campos de siempre; si la persona escoge otra o escribe una conversión, no se vuelve a tocar
-      if (modo === 'pregunta' && ops.length === 2 && !opcionTocada && !aplicando && !memoria.has(l.linea) && Number.isFinite(factorInicial)) {
+      // Qué es la línea: se calcula una vez; la respuesta más probable ya queda cargada (si el estado no la tiene, se aplica) y la persona puede tocar otra
+      if (modo === 'pregunta' && queOps === null && !aplicandoQue) {
+        queOps = calcularQue();
+        const prev = memoria.get(l.linea);
+        queNec = necesitaQue() || !ops.length;
+        if (prev && prev.que) queSel = prev.que === 'otra' ? { id: 'otra', tipo: 'otra' } : queOps.find((o) => o.id === prev.que) || null;
+        else if (queNec && queOps.length && !queOps[0].sinPista && queOps[0].puntaje >= 50) {
+          queSel = queOps[0];
+          if (!estadoCoincide(queSel)) { aplicarQue(queSel); return; }
+        }
+        propOk = !!(prev && prev.propOk);
+      }
+      // Una duda con respuestas posibles arranca con la más probable ya cargada en los campos de siempre; si la persona escoge otra o escribe una conversión, no se vuelve a tocar
+      if (modo === 'pregunta' && ops.length >= 1 && !opcionTocada && !aplicando && !memoria.has(l.linea) && Number.isFinite(factorInicial)) {
         const pr = ops.find((o) => o.probable);
         if (pr && Math.abs(pr.factor - leerFactor()) > 1e-9) { ponerFactor(pr.factor); guardarEstado(); return; }
       }
       el.dataset.modo = modo; el.dataset.opciones = ops.length ? 'si' : 'no';
-      if (!tocada) abierta = ops.length && modo === 'pregunta' ? false : sem.nivel === 'ambar' || (sem.nivel === 'rojo' && !sug.no_inventario);
+      if (!tocada) abierta = false; // 16 dic 2026: nada se abre solo; los campos están detrás de «Cambiar»
       razonL.textContent = frase(sem.razon);
-      razonL.hidden = modo === 'pregunta' && !ops.length;
+      razonL.hidden = false;
       // Lo largo (la razón completa, lo que sugiere el sistema, la propuesta de Claude) queda detrás de «ver más»
       const completa = sem.razon.length > frase(sem.razon).length;
       poner(masEl, completa ? h('p.rc-razon-full', sem.razon) : null, sugTxt ? h('p.inv-sug' + (sug.no_inventario ? '.no-inv' : ''), h('span.inv-sug-et', 'Sugerencia: '), sugTxt) : null, iaEl);
@@ -1098,7 +1167,7 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
     // «₡» en su propia columna y las cifras alineadas a la derecha (mismo estilo que el resto del texto)
     const monto = (txt, sufijo) => h('span.rc-mon', h('i', '₡'), h('b', String(txt).replace(/^-?₡/, '')), sufijo ? h('small', sufijo) : null);
     function pintarFila() {
-      const nom = art && !enColones() ? limpiaNombre(art.nombre) : ia && ia.articulo && !enColones() ? ia.articulo : pres.nombre;
+      const nom = art && !enColones() ? limpiaNombre(art.nombre) : ia && ia.articulo && !enColones() ? ia.articulo : nombreBonito;
       // Si el PDF contradice el empaque que dice el nombre (8U y el PDF cobra unidades sueltas), no se repite el empaque del nombre en la fila
       const presTxt = pdfOk && pdf.difiere ? pres.texto.split(' · ').filter((x) => !/^(caja|bolsa|fardo|bulto|paquete|empaque) de \d+$/.test(x)).join(' · ') : pres.texto;
       const c = costoCalculado();
@@ -1110,39 +1179,142 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
       lNom.textContent = nom; lPres.textContent = art && !enColones() ? '' : presTxt ? ' · ' + presTxt : '';
       lCant.textContent = art && !enColones() && entran > 0 ? num(entran, 3) + ' ' + unidadTxt(art.unidad, entran) : num(l.cantidad, 3) + ' ' + uFac(l);
       lCosto.replaceChildren(enColones() ? monto(money(valorLinea()), 'en total') : c != null && c > 0 ? monto(costoTxt(c), 'cada una') : '');
-      // Pregunta (línea con duda)
+      // Pregunta (línea con duda): «¿Qué es?» y «¿Cuánto entra?», cada una con sus respuestas ya calculadas y un solo botón al final
       qPunto.className = 'rc-punto ' + sem.nivel;
       qNom.textContent = nom;
-      qDec.textContent = ' · ' + (sug.no_inventario && sem.nivel === 'rojo' ? 'parece que no es de inventario' : ops.length ? 'hay que decidir' : sem.nivel === 'rojo' ? 'falta completar' : 'hay que revisarla');
+      qDec.textContent = ' · ' + ((queSel ? queSel.tipo === 'no_inv' : sug.no_inventario && sem.nivel === 'rojo') ? 'parece que no es de inventario' : 'hay que decidir');
       const pd = unidadDelPdf(pdf, l.cantidad), pdfTxt = pd ? pd.texto : pdf && pdf.linea_pdf && pdf.estado !== 'sin_pdf' && pdf.estado !== 'sin_pista' ? String(pdf.linea_pdf).slice(0, 48) : '';
       const paq = /(caja|bolsa|fardo|bulto|paquete|empaque) de \d+/.exec(pres.texto || '');
       qFac.replaceChildren('La factura dice: ', h('strong', num(l.cantidad, 3) + ' ' + uFac(l) + ' × ' + costoTxt(l.costo_unitario_factura)), paq ? ' (el nombre dice «' + paq[0] + '»)' : '', pdfTxt ? ' · el PDF dice «' + pdfTxt + '»' : '');
-      qRazon.textContent = ops.length ? '' : frase(sem.razon); qRazon.hidden = !!ops.length;
-      // Las dos respuestas
+      qRazon.textContent = ''; qRazon.hidden = true;
+      pintarQue();
+      const elegida = pintarConv(nom);
+      qBloq.hidden = !sem.bloquea; qBloq.textContent = qBloq.hidden ? '' : frase(sem.razon);
+      const sinNoInv = queSel && queSel.tipo === 'no_inv';
+      if (sinNoInv) rotular(btnUna, 'Recibir esta línea');
+      else rotular(btnUna, queNec && queSel && queSel.tipo !== 'otra' ? 'Recibir como ' + nom + (ops.length > 1 && elegida ? ', ' + elegida.titulo : '') : ops.length && elegida ? 'Recibir ' + elegida.titulo : 'Recibir esta línea');
+      rotular(ignorarBtn, sinNoInv ? 'Marcar «No es de inventario»' : 'No es de inventario');
+      qDest.textContent = sinNoInv ? 'Es un gasto o consumible: no entra a la bodega' : nombreRubro() ? 'Va a ' + [donde, nombreRubro(), GRUPOS[bolsaTxt] || ''].filter(Boolean).join(' · ') : sug.no_inventario ? 'No es de inventario (sugerido)' : '';
+      pintarDestinoSugerido();
+    }
+    // Lo que se necesita para poder recibir la línea: haber contestado «¿Qué es?» y, si el costo es raro, haber confirmado la propuesta
+    const respondida = () => (!queNec || !!queSel) && convResp && !sem.bloquea;
+
+    /* ----- «¿Qué es?»: artículo, rubro o «No es de inventario» ----- */
+    // Artículo que se usaría para saber la unidad: el escogido, o uno nuevo por unidad si el rubro es de unitarios (bebidas)
+    function artConv() { return art || (grupoDeRubro(rubro.value) === 'unitario' ? { id: '', nombre: pres.nombre, unidad: unidadSugerida(uFac(l)) } : null); }
+    // Cuando hace falta preguntar: nada escogido, sugerencia débil (solo por CABYS), «No es de inventario» sugerido o Claude propone otro artículo
+    function necesitaQue() {
+      if (sug.no_inventario || !art || !rubro.value) return true;
+      if (['cabys', 'articulo_cabys', 'memoria_cabys', 'servicio'].includes(sug.fuente)) return true;
+      return !!(ia && ia.articulo_id && ia.articulo_id !== art.id);
+    }
+    const ubicNombre = (id) => (cat.ubicaciones || []).find((u) => u.id === id)?.nombre || '';
+    const destinoDe = (catId, a) => { const rb = (cat.categorias || []).find((x) => x.id === catId); const ub = ubicNombre(ubicacionPorOmision(a || { categoria_id: catId })); return ['Va a ' + (ub || 'una bodega por definir'), rb ? rb.nombre : ''].filter(Boolean).join(' · '); };
+    function calcularQue() {
+      const c = [], ya = new Set();
+      const mete = (o) => { if (ya.has(o.id)) return; ya.add(o.id); c.push(o); };
+      const pOrigen = { memoria: 100, alias: 95, nombre: 90, memoria_cabys: 70, articulo_cabys: 62, cabys: 55 };
+      const delSistema = (a, base, why) => mete({ id: 'a:' + a.id, tipo: 'art', art: a, puntaje: base + (art && art.id === a.id ? 30 : 0), titulo: 'Es ' + limpiaNombre(a.nombre), destino: destinoDe(a.categoria_id, a), por: why });
+      if (sug.no_inventario) mete({ id: 'no', tipo: 'no_inv', puntaje: sug.fuente === 'memoria' ? 96 : 84, titulo: 'No es de inventario', destino: 'Es un gasto o consumible: no entra a la bodega', por: sug.fuente === 'memoria' ? 'así se marcó la vez pasada' : sug.fuente === 'servicio' ? 'parece un servicio' : 'por su CABYS normalmente no lo es' });
+      const aSug = sug.articulo_id ? articulos.find((a) => a.id === sug.articulo_id) || (art && art.id === sug.articulo_id ? art : null) : null;
+      if (aSug) delSistema(aSug, pOrigen[sug.fuente] || 50, String(FUENTES[sug.fuente] || 'lo propone el sistema').replace(/^./, (x) => x.toLowerCase()));
+      if (ia && ia.articulo_id) { const aIa = articulos.find((a) => a.id === ia.articulo_id); if (aIa) delSistema(aIa, ia.nivel === 'verde' ? 80 : 58, 'lo propone Claude'); }
+      if (art && !aSug) delSistema(art, 66, 'lo que ya estaba cargado');
+      const rubroId = sug.categoria_id || (art && art.categoria_id) || rubro.value || '';
+      for (const x of articulosParecidos(l.descripcion, articulos, { categoriaId: rubroId, max: 2 })) delSistema(x.art, Math.min(x.puntaje, 75), 'se parece en el nombre a «' + l.descripcion.slice(0, 40) + '»');
+      const rb = rubroId && (cat.categorias || []).find((x) => x.id === rubroId && x.activo !== false);
+      if (rb) {
+        const nuevoUnit = rb.grupo === 'unitario';
+        mete({ id: 'r:' + rb.id, tipo: 'rubro', rubroId: rb.id, grupo: rb.grupo, puntaje: (!art && rubro.value === rb.id ? 66 : 56), titulo: 'Es ' + (nuevoUnit ? nombreBonito + ' (producto nuevo)' : rb.nombre), destino: destinoDe(rb.id), por: nuevoUnit ? 'es del rubro «' + rb.nombre + '» por su CABYS' : 'se lleva por su valor en «' + rb.nombre + '», por su CABYS' });
+      }
+      c.sort((x, y) => y.puntaje - x.puntaje);
+      const reales = c.filter((o) => o.tipo !== 'no_inv');
+      if (!reales.length && c.length) return c.slice(0, 1);
+      if (!reales.length) return [{ id: 'no', tipo: 'no_inv', puntaje: 10, sinPista: true, titulo: 'No es de inventario', destino: 'Es un gasto o consumible: no entra a la bodega', por: 'por si es un repuesto, herramienta o servicio' }];
+      return c.slice(0, 2);
+    }
+    function estadoCoincide(o) {
+      if (o.tipo === 'no_inv') return true;
+      if (o.tipo === 'art') return !!art && art.id === o.art.id;
+      return (!art && rubro.value === o.rubroId) || (!!art && art.categoria_id === o.rubroId && enColones());
+    }
+    // Contestar «¿Qué es?»: pone ese artículo o rubro en los campos de siempre (los mismos de «Cambiar»)
+    function aplicarQue(o) {
+      aplicandoQue = true;
+      try {
+        queSel = o;
+        if (o.tipo === 'art') { if (!art || art.id !== o.art.id) { art = o.art; opcionTocada = false; pintarArticulo(true); } }
+        else if (o.tipo === 'rubro') {
+          if (art && !(art.categoria_id === o.rubroId && enColones())) { art = null; opcionTocada = false; pintarArticulo(true); }
+          if (rubro.value !== o.rubroId) { buscar.value = o.rubroId; buscar.dispatchEvent(new Event('change')); }
+          pintarBolsa(); pintarBotones();
+        }
+      } finally { aplicandoQue = false; }
+      cambio(); guardarEstado(); pintarSem();
+    }
+    function pintarQue() {
+      const ver = queNec && !!queOps && queOps.length > 0;
+      queBloque.hidden = !ver; if (!ver) return;
+      const sinPista = queOps[0].sinPista;
+      queTit.textContent = sinPista ? '¿Qué es esto?' : '¿Qué es?';
+      buscaEl.hidden = !sinPista;
+      const foco = queEl.contains(document.activeElement) ? [...queEl.children].indexOf(document.activeElement) : -1;
+      const otraSel = !!queSel && queSel.tipo === 'otra';
+      const tarjeta = (o, i) => { const sel = queSel && queSel.id === o.id; return h('button.rc-op.rc-op-que' + (sel ? '.elegida' : '') + (i === 0 && !sinPista ? '.probable' : ''), { type: 'button', 'aria-pressed': String(!!sel), onclick: () => aplicarQue(o) },
+        h('span.rc-op-tag' + (i === 0 && !sinPista ? '' : '.vacio'), i === 0 && !sinPista ? 'La más probable' : ' '),
+        h('strong.rc-op-tit', o.titulo), h('span.rc-op-l', o.destino), h('span.rc-op-l', o.por ? 'Por qué: ' + o.por : ' '),
+        h('span.rc-op-sel', sel ? 'Elegida' : 'Elegir esta')); };
+      const otra = h('button.rc-op.rc-op-que.rc-op-otra' + (otraSel ? '.elegida' : ''), { type: 'button', 'aria-pressed': String(otraSel), onclick: () => { queSel = { id: 'otra', tipo: 'otra' }; tocada = true; abierta = true; guardarEstado(); pintarSem(); } },
+        h('span.rc-op-tag.vacio', ' '), h('strong.rc-op-tit', 'Otra cosa'), h('span.rc-op-l', 'Escoger yo el artículo o el rubro'), h('span.rc-op-l', ' '), h('span.rc-op-sel', otraSel ? 'Elegida' : 'Elegir esta'));
+      queEl.className = 'rc-ops rc-ops-que' + (queOps.length === 1 ? ' dos' : '');
+      queEl.replaceChildren(...queOps.map(tarjeta), otra);
+      if (foco >= 0) queEl.children[foco]?.focus({ preventScroll: true });
+    }
+    // Buscador compacto (solo cuando no hay ninguna respuesta calculable): escribir y tocar el artículo
+    buscaIn.addEventListener('input', () => {
+      const t = norm(buscaIn.value);
+      if (t.length < 2) { buscaRes.hidden = true; return; }
+      const lis = articulos.filter((a) => a.activo !== false && a.unidad !== 'colon' && norm(a.nombre).includes(t)).slice(0, 5);
+      buscaRes.replaceChildren(...(lis.length ? lis.map((a) => h('button.btn.rc-busca-op', { type: 'button', role: 'option', onclick: () => { buscaRes.hidden = true; buscaIn.value = ''; aplicarQue({ id: 'a:' + a.id, tipo: 'art', art: a, titulo: 'Es ' + limpiaNombre(a.nombre) }); } }, h('strong', limpiaNombre(a.nombre)), h('small', ' · ' + (destinoDe(a.categoria_id, a))))) : [h('p.tenue.rc-busca-no', 'No hay un artículo con ese nombre. Toque «Otra cosa» para crearlo en un rubro.')]));
+      buscaRes.hidden = false;
+    });
+
+    /* ----- «¿Cuánto entra?»: la conversión (dos respuestas, o una propuesta para confirmar) ----- */
+    // Devuelve la respuesta elegida (o null)
+    function pintarConv(nom) {
+      const ac = artConv(), fv = leerFactor();
+      const elegida0 = ops.find((o) => Number.isFinite(fv) && Math.abs(o.factor - fv) < 1e-9) || null;
+      const raro = ops.length === 1 && histCosto > 0 && (ops[0].costo / histCosto > 1.35 || ops[0].costo / histCosto < 1 / 1.35);
+      const elegida = raro && !propOk ? null : elegida0;
+      const personal = !!ops.length && !elegida0 && Number.isFinite(fv);
+      convResp = !ops.length || (raro ? propOk || personal : true);
+      const hayExtra = !!ac && (sem.bloquea || raro) && ops.length <= 1;
+      const ver = modo === 'pregunta' && (ops.length > 0 || hayExtra) && (!queNec || !!queSel);
+      convBloque.hidden = !ver; if (!ver) { qOtra.hidden = true; qOtra.textContent = ''; return elegida; }
+      convTit.textContent = ops.length === 1 && !raro ? '¿Es así?' : raro ? 'El costo se aleja de lo de siempre. ¿Es así?' : '¿Cuánto entra?';
       const foco = opsEl.contains(document.activeElement) ? [...opsEl.children].indexOf(document.activeElement) : -1;
-      const fv = leerFactor(), elegida = ops.find((o) => Number.isFinite(fv) && Math.abs(o.factor - fv) < 1e-9) || null;
-      opsEl.hidden = !ops.length;
-      opsEl.replaceChildren(...ops.map((o) => h('button.rc-op' + (o === elegida ? '.elegida' : '') + (o.probable ? '.probable' : ''), { type: 'button', 'aria-pressed': String(o === elegida), onclick: () => elegirOpcion(o) },
-        h('span.rc-op-tag' + (o.probable ? '' : '.vacio'), o.probable ? 'La más probable' : ' '),
+      opsEl.className = 'rc-ops' + (ops.length + (hayExtra ? 1 : 0) === 1 ? ' uno' : '');
+      const tarjetas = ops.map((o) => h('button.rc-op' + (o === elegida ? '.elegida' : '') + (o.probable ? '.probable' : ''), { type: 'button', 'aria-pressed': String(o === elegida), onclick: () => elegirOpcion(o) },
+        h('span.rc-op-tag' + (o.probable ? '' : '.vacio'), o.unica ? 'Lo que entendí' : o.probable ? 'La más probable' : ' '),
         h('strong.rc-op-tit', o.titulo),
         h('span.rc-op-l', o.entra),
-        h('span.rc-op-l', costoCorto(o.costo) + ' por ' + unidadTxt(art.unidad, 1)),
+        h('span.rc-op-l', costoCorto(o.costo) + ' por ' + unidadTxt(ac.unidad, 1)),
         h('span.rc-op-l' + (o.tono ? '.' + o.tono : ''), o.compara),
-        h('span.rc-op-sel', o === elegida ? 'Elegida' : 'Elegir esta'))));
+        h('span.rc-op-sel', o === elegida ? 'Elegida' : o.unica ? 'Sí, es así' : 'Elegir esta')));
+      if (hayExtra) tarjetas.push(h('button.rc-op.rc-op-otra', { type: 'button', onclick: () => { tocada = true; abierta = true; guardarEstado(); pintarSem(); } },
+        h('span.rc-op-tag.vacio', ' '), h('strong.rc-op-tit', 'Revisar cuántas trae'), h('span.rc-op-l', 'Escribir la conversión yo mismo'), h('span.rc-op-l', ' '), h('span.rc-op-l', ' '), h('span.rc-op-sel', 'Abrir «Cambiar»')));
+      opsEl.replaceChildren(...tarjetas);
       if (foco >= 0) opsEl.children[foco]?.focus({ preventScroll: true });
-      qOtra.hidden = !ops.length || !!elegida || !Number.isFinite(fv);
-      qOtra.textContent = qOtra.hidden ? '' : 'Está cargada otra conversión: cada «' + (uFac(l) || 'unidad') + '» trae ' + num(fv, 6) + '. Escoja una de las dos o siga con esa.';
-      qBloq.hidden = !(ops.length && sem.bloquea); qBloq.textContent = qBloq.hidden ? '' : frase(sem.razon);
-      rotular(btnUna, ops.length && elegida ? 'Recibir ' + elegida.titulo : 'Recibir esta línea');
-      qDest.textContent = nombreRubro() ? 'Va a ' + [donde, nombreRubro(), GRUPOS[bolsaTxt] || ''].filter(Boolean).join(' · ') : sug.no_inventario ? 'No es de inventario (sugerido)' : '';
-      pintarDestinoSugerido();
+      qOtra.hidden = !personal; qOtra.textContent = qOtra.hidden ? '' : 'Está cargada otra conversión: cada «' + (uFac(l) || 'unidad') + '» trae ' + num(fv, 6) + '. Escoja una de las respuestas o siga con esa.';
+      return elegida;
     }
     // Escoger una de las dos respuestas: fija la conversión (y con ella la cantidad y el costo) en los mismos campos de siempre
     function ponerFactor(f) {
       aplicando = true;
       try { factor.value = String(f).replace('.', ','); factor.dispatchEvent(new Event('input', { bubbles: true })); } finally { aplicando = false; }
     }
-    function elegirOpcion(o) { opcionTocada = true; ponerFactor(o.factor); guardarEstado(); }
+    function elegirOpcion(o) { opcionTocada = true; propOk = true; ponerFactor(o.factor); guardarEstado(); pintarSem(); }
     // El destino por norma sale de la categoría del artículo (fact.inv_categorias.entrada, la misma columna que usa la base para sugerir): bebidas, helados, pulpería, medicinas, snacks, galletas y caramelos a Local Soda; el resto a Bodega central.
     // Si la persona escoge otro lugar no se le impide nada: solo se le dice cuál era el sugerido y se le ofrece volver a él con un toque.
     function pintarDestinoSugerido() {
@@ -1157,15 +1329,15 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
     }
     function pintarAccion() {
       // Si la IA sugiere «No es de inventario» (roja), la persona manda: también puede decir que sí es de inventario
-      const sugeridaNo = sem.nivel === 'rojo' && sug.no_inventario;
-      btnCambiar.textContent = abierta ? 'Cerrar' : sugeridaNo ? 'Sí es de inventario' : 'Cambiar';
+      const sugeridaNo = modo === 'pregunta' && queNec ? !!queSel && queSel.tipo === 'no_inv' : sem.nivel === 'rojo' && sug.no_inventario;
+      btnCambiar.textContent = abierta ? 'Cerrar' : sugeridaNo ? 'Sí es de inventario' : modo === 'pregunta' && queNec ? 'Cambiar a mano' : 'Cambiar';
       let principal;
       if (modo === 'lista') { principal = btnCambiar; lAcc.replaceChildren(btnCambiar); qAcc.replaceChildren(); }
       else { principal = sugeridaNo ? ignorarBtn : btnUna; qIzq.append(btnCambiar); qAcc.replaceChildren(principal); }
       panelAcc.replaceChildren(...[btnUna, ignorarBtn].filter((b) => b !== principal));
       btnUna.classList.toggle('primario', principal === btnUna);
       ignorarBtn.classList.toggle('primario', principal === ignorarBtn);
-      if (!btnUna.dataset.ocupado) btnUna.disabled = !!sem.bloquea;
+      if (!btnUna.dataset.ocupado) btnUna.disabled = modo === 'pregunta' ? !respondida() : !!sem.bloquea;
     }
     const el = h('article.inv-linea.rc-lin', { 'data-linea': l.linea, role: 'listitem' }, vistaLista, vistaPregunta, panel);
 
@@ -1299,7 +1471,10 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
         ctx.articulos.olvidar();
         articulos = await ctx.articulos.lista(true);
         art = articulos.find((a) => a.id === nuevo.id) || nuevo;
-        pintarArticulo(true); guardarEstado();
+        const facPrevio = factor.value, tocoPrevio = opcionTocada, cantTocada = cantidadTocada;
+        pintarArticulo(true);
+        if (tocoPrevio && facPrevio !== factor.value) { ponerFactor(Number(String(facPrevio).replace(',', '.'))); opcionTocada = true; cantidadTocada = cantTocada; }
+        guardarEstado();
         return true;
       } catch (e) { errorRubro.textContent = (e && e.message) || 'No se pudo crear el artículo. Intente de nuevo.'; return false; }
       finally { rubro.disabled = nombreNuevo.disabled = false; }
@@ -1319,11 +1494,12 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
       });
       if (!elegido) return;
       art = elegido.a || articulos.find((a) => a.id === elegido.id) || null;
+      opcionTocada = false; if (queNec) queSel = { id: 'otra', tipo: 'otra' };
       pintarArticulo(true);
       cambio(); guardarEstado();
     }
     function guardarEstado() {
-      memoria.set(l.linea, { art, factor: factor.value, cantidad: cantidad.leer(), tocada: cantidadTocada, ubic: ubic.value, vence: vence.value, editada: venceEditada, noVence: noVence.checked, costoAbierto: costoDet.open, costo: costoInput.value, abierta, tocada2: tocada });
+      memoria.set(l.linea, { art, factor: factor.value, cantidad: cantidad.leer(), tocada: cantidadTocada, ubic: ubic.value, vence: vence.value, editada: venceEditada, noVence: noVence.checked, costoAbierto: costoDet.open, costo: costoInput.value, abierta, tocada2: tocada, que: queSel ? queSel.id : null, propOk });
     }
     function problema() {
       if (!art) return 'Línea ' + l.linea + ': escoja el artículo.';

@@ -76,7 +76,7 @@ for (const [perfil, vista, tactil] of [['escritorio', { width: 1280, height: 150
   bien(!/Falta algo|veces el costo de las compras anteriores|ver más/i.test(textoPantalla), 'no aparece «Falta algo», la alerta de «0 veces el costo» ni «ver más»');
   bien(!/12 BOT COCA COLA ORIGINAL 350ML VIDRIO 368,73/.test(textoPantalla), 'el texto completo del PDF no está a la vista');
   const sin = pag.locator('.rc-lin[data-linea="5"]');
-  bien(await sin.locator('.rc-op').count() === 0 && await sin.locator('.rc-panel').isVisible(), 'la línea sin pista no inventa opciones y abre sus campos');
+  bien(await sin.locator('.rc-busca-in:visible').count() === 1 && !(await sin.locator('.rc-panel').isVisible()) && /¿Qué es esto\?/.test(await sin.locator('.rc-pregunta').innerText()), 'la línea sin pista pregunta «¿Qué es esto?» con buscador y no abre el formulario');
   console.log('    sin pista:', JSON.stringify((await sin.locator('.rc-pregunta').innerText()).replace(/\n+/g, ' | ')));
   await pag.screenshot({ path: path.join(salida, `${perfil} 1 inicio.png`) });
 
