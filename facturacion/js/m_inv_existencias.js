@@ -1,4 +1,4 @@
-// Existencias: qué hay en cada bodega y local (fx_inv_existencias), con lo de HOY arriba (lo que vence pronto, lo vencido, lo que está bajo el mínimo)
+// Existencias: qué hay en cada bodega y local (fx_inv_existencias), con lo de HOY arriba (lo que cumple su plazo pronto, lo que ya lo cumplió, lo que está bajo el mínimo)
 // y el valor al final. Tocar un artículo abre sus lotes (fx_inv_lotes) en el orden en que van saliendo, con su empresa de origen y su factura.
 import { h, money, num, fechaHora, debounce, campoBusqueda } from './util.js';
 import { inv } from './api_inventarios.js';
@@ -8,7 +8,7 @@ import { ventana, cargando, falla, vacio, aviso, cantTxt, costoTxt, venceTxt, cl
 const soloDigitos = (x) => String(x == null ? '' : x).replace(/\D/g, '');
 
 const ORIGEN = { factura: 'Entró por factura', manual: 'Entrada manual', traslado: 'Llegó por traslado', porcionado: 'Salió de un porcionado', conteo: 'Sobrante de un conteo', ajuste: 'Ajuste directo' };
-const ESTADO_LOTE = { activo: '', agotado: 'Agotado', vencido: 'Vencido', anulado: 'Anulado' };
+const ESTADO_LOTE = { activo: '', agotado: 'Agotado', vencido: 'Plazo cumplido', anulado: 'Anulado' };
 
 export async function abrir(ctx, _id, pedido = {}) {
   const cat = ctx.cat;
@@ -39,7 +39,7 @@ export async function abrir(ctx, _id, pedido = {}) {
   const alCambio = () => { if (vivo) cargar(); };
   document.addEventListener('inv:cambio', alCambio);
   ventana({ titulo: 'Existencias', contenido: [
-    h('div.inv-ventana-cab', h('p', 'Lo que hay hoy en cada bodega y local, de las dos empresas. Toque un artículo para ver sus lotes y vencimientos. Valores al costo, sin IVA.'), h('div.inv-admin-btns', porCategoria), admin),
+    h('div.inv-ventana-cab', h('p', 'Lo que hay hoy en cada bodega y local, de las dos empresas. Toque un artículo para ver sus lotes y sus fechas de salida. Valores al costo, sin IVA.'), h('div.inv-admin-btns', porCategoria), admin),
     vistaBtns,
     hoyCaja,
     h('div.inv-filtros.cuatro.exis', h('label.etq', 'Bodega o local', ubic), h('label.etq', 'Empresa de origen', empresa), h('label.etq', 'Categoría', categ), h('label.etq.inv-buscar', 'Buscar', campoBusqueda(buscar, () => { est.q = ''; cargar(); }))),
@@ -71,8 +71,8 @@ export async function abrir(ctx, _id, pedido = {}) {
     const nP = filas.filter(vencePronto).length, nV = filas.filter(conVencido).length, nB = filas.filter((f) => f.bajo_minimo).length;
     const b = (id, t, n, clase) => h('button.btn.inv-seg' + (n && clase ? '.' + clase : ''), { type: 'button', 'aria-pressed': String(est.solo === id), onclick: () => { est.solo = est.solo === id ? '' : id; pintar(); } }, t, h('span.inv-cuenta', String(n)));
     poner(hoyCaja, h('span.hoy-et', 'Hoy'),
-      b('pronto', dias === 0 ? 'Vencen hoy' : 'Vencen en ' + (dias === 1 ? '1 día' : dias + ' días') + ' o menos', nP, 'pronto'),
-      b('vencido', 'Tienen algo vencido', nV, 'urgente'), porProv ? null : b('minimo', 'Bajo el mínimo', nB, 'pronto'),
+      b('pronto', dias === 0 ? 'Cumplen su plazo hoy' : 'Cumplen su plazo en ' + (dias === 1 ? '1 día' : dias + ' días') + ' o menos', nP, 'pronto'),
+      b('vencido', 'Con el plazo cumplido', nV, 'urgente'), porProv ? null : b('minimo', 'Bajo el mínimo', nB, 'pronto'),
       est.solo ? h('button.btn.suave', { type: 'button', onclick: () => { est.solo = ''; pintar(); } }, 'Ver todo') : null);
     const pasa = (f) => !est.solo || (est.solo === 'pronto' ? vencePronto(f) : est.solo === 'vencido' ? conVencido(f) : f.bajo_minimo);
     const ver = filas.filter(pasa);
@@ -111,9 +111,9 @@ export async function abrir(ctx, _id, pedido = {}) {
   }
   function fila(f, mostrarUbicacion) {
     const chips = [];
-    if (conVencido(f)) chips.push(h('span.chip.mal', 'Vencido: ' + cantTxt(f.cantidad_vencida, f.unidad)));
+    if (conVencido(f)) chips.push(h('span.chip.mal', 'Plazo cumplido: ' + cantTxt(f.cantidad_vencida, f.unidad)));
     if (f.proximo_vencimiento) chips.push(h('span.chip' + (claseVence(f.dias_para_vencer, dias) ? '.' + claseVence(f.dias_para_vencer, dias) : ''), venceTxt(f.dias_para_vencer, f.proximo_vencimiento)));
-    else if (Number(f.cantidad) - Number(f.cantidad_vencida || 0) > 0) chips.push(h('span.chip', 'No vence'));
+    else if (Number(f.cantidad) - Number(f.cantidad_vencida || 0) > 0) chips.push(h('span.chip', 'Sin plazo de salida'));
     if (f.bajo_minimo) chips.push(h('span.chip.espera', 'Bajo el mínimo (' + cantTxt(f.minimo, f.unidad) + ')'));
     // Con un filtro de empresa o de proveedor, los lotes que se abren son solo los de ese filtro (la cantidad de arriba ya lo es)
     const ver = est.vista === 'proveedor' ? { ...f, filtrar_proveedor: true, sociedad_filtro: est.sociedad || null } : (est.sociedad ? { ...f, sociedad_filtro: est.sociedad } : f);
@@ -144,9 +144,9 @@ export async function abrirLotes(ctx, f) {
   const alCambio = () => { if (vivo) cargar(); };
   document.addEventListener('inv:cambio', alCambio);
   ventana({ titulo: f.articulo, volver: 'Existencias', contenido: [
-    h('div.inv-ventana-cab', h('p', h('strong', f.ubicacion), ' · ', cantTxt(f.cantidad, f.unidad), ' · ', money(f.valor), ' sin IVA'), h('p.tenue', 'Los lotes van en el orden en que salen: primero el que vence primero. Lo que no vence sale al final.'),
+    h('div.inv-ventana-cab', h('p', h('strong', f.ubicacion), ' · ', cantTxt(f.cantidad, f.unidad), ' · ', money(f.valor), ' sin IVA'), h('p.tenue', 'Los lotes van en el orden en que salen: primero el que cumple su plazo primero. Lo que no tiene plazo sale al final.'),
       f.filtrar_proveedor || f.sociedad_filtro ? h('p.tenue.inv-chico', 'Se muestran solo los lotes ' + [f.filtrar_proveedor ? 'de ese proveedor' : '', f.sociedad_filtro ? 'de la empresa de origen escogida' : ''].filter(Boolean).join(' y ') + '.') : null),
-    acciones, h('label.inv-casilla', chk, h('span', 'Mostrar también los lotes agotados, vencidos o anulados')), lista],
+    acciones, h('label.inv-casilla', chk, h('span', 'Mostrar también los lotes agotados, con el plazo cumplido o anulados')), lista],
   alCerrar: () => { vivo = false; document.removeEventListener('inv:cambio', alCambio); } });
 
   async function cargar() {
@@ -162,7 +162,7 @@ export async function abrirLotes(ctx, f) {
       h('div.inv-lote-cab',
         h('div', h('span.inv-lote-orden', l.estado === 'activo' && Number(l.cantidad_actual) > 0 ? 'Sale ' + (i === 0 ? 'primero' : 'en el lugar ' + (i + 1)) : ESTADO_LOTE[l.estado] || l.estado),
           h('strong.cifra', cantTxt(l.cantidad_actual, l.unidad)), h('small.tenue', ' de ' + cantTxt(l.cantidad_inicial, l.unidad) + ' que entraron')),
-        h('span.chip' + (l.vencido ? '.mal' : claseVence(l.dias_para_vencer, dias) ? '.' + claseVence(l.dias_para_vencer, dias) : ''), l.vence_en ? venceTxt(l.dias_para_vencer, l.vence_en) + ' (' + dma(l.vence_en) + ')' : 'No vence')),
+        h('span.chip' + (l.vencido ? '.mal' : claseVence(l.dias_para_vencer, dias) ? '.' + claseVence(l.dias_para_vencer, dias) : ''), l.vence_en ? venceTxt(l.dias_para_vencer, l.vence_en) + ' (' + dma(l.vence_en) + ')' : 'Sin plazo de salida')),
       h('ul.inv-datos-lista.compacta',
         h('li', h('span', 'Entró'), h('strong', dma(l.fecha_entrada) + ' · ' + (ORIGEN[l.origen] || l.origen))),
         h('li', h('span', 'Empresa de origen'), empresaChip(l.sociedad_origen_nombre, (cat.empresas || []).find((e) => e.id === l.sociedad_origen_id)?.codigo)),
@@ -172,7 +172,7 @@ export async function abrirLotes(ctx, f) {
         l.nota ? h('li', h('span', 'Nota'), h('strong', l.nota)) : null,
         h('li', h('span', 'Lo registró'), h('strong', (l.usuario_nombre || l.usuario || 'sin dato') + (l.creado_en ? ', ' + fechaHora(l.creado_en) : '')))),
       l.estado === 'activo' && Number(l.cantidad_actual) > 0 ? h('div.inv-lote-btns',
-        h('button.btn', { type: 'button', onclick: async () => (await import('./m_inv_mover.js')).formSalida(ctx, { tipo: l.vencido ? 'merma' : 'consumo', ubicacion: f.ubicacion_id, articulo: f.articulo_id, lote: l.id, cantidad: l.cantidad_actual, motivo: l.vencido ? 'Se venció' : '' }) }, l.vencido ? 'Sacar este lote como merma' : 'Sacar de este lote')) : null)),
+        h('button.btn', { type: 'button', onclick: async () => (await import('./m_inv_mover.js')).formSalida(ctx, { tipo: l.vencido ? 'merma' : 'consumo', ubicacion: f.ubicacion_id, articulo: f.articulo_id, lote: l.id, cantidad: l.cantidad_actual, motivo: l.vencido ? 'Pasó su fecha de salida' : '' }) }, l.vencido ? 'Sacar este lote del inventario' : 'Sacar de este lote')) : null)),
       d.truncado ? aviso('espera', h('p', 'Se muestran los 200 primeros lotes.')) : null);
   }
   await cargar();

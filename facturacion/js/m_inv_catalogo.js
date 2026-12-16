@@ -5,8 +5,8 @@ import { inv, cant } from './api_inventarios.js';
 import { ventana, dialogo, cargando, falla, vacio, aviso, cantTxt, unidadTxt, plural, empresaChip, accionSegura, botonSeguro, repetidaTxt, enfocar, toastOk, elegirArticulo, opcionDeArticulo, poner, dma, numFactura, proveedorTxt, chipEmpresaId } from './m_inv_comun.js';
 
 const SUB = [
-  { id: 'articulos', titulo: 'Artículos', desc: 'Lo que se guarda en bodega: unidad, CABYS, vencimiento y mínimos' },
-  { id: 'categorias', titulo: 'Categorías', desc: 'Grupos de artículos, adónde entran y cuántos días duran' },
+  { id: 'articulos', titulo: 'Artículos', desc: 'Lo que se guarda en bodega: unidad, CABYS, plazo de salida y mínimos' },
+  { id: 'categorias', titulo: 'Categorías', desc: 'Grupos de artículos, adónde entran y cuántos días de plazo tienen' },
   { id: 'ubicaciones', titulo: 'Ubicaciones', desc: 'La bodega central, los locales y otros lugares' },
   { id: 'cabys', titulo: 'Reglas CABYS', desc: 'Qué categoría sugerir según el código CABYS de la factura' },
   { id: 'memoria', titulo: 'Memoria de equivalencias', desc: 'Lo que el sistema recuerda de cada proveedor al recibir' },
@@ -57,7 +57,7 @@ export function formArticulo(ctx, art, pre = {}) {
     cabys.addEventListener('input', () => { const v = cabys.value.replace(/\D/g, '').slice(0, 13); if (v !== cabys.value) cabys.value = v; });
     const vig = texto(a.vigencia_dias ?? '', { inputmode: 'numeric', maxlength: 5, 'aria-label': 'Días que dura' });
     const vigAyuda = h('small');
-    const noVence = casilla(a.no_vence, 'No vence nunca (aunque su categoría sí venza)');
+    const noVence = casilla(a.no_vence, 'Sin plazo de salida (aunque su categoría sí lo tenga)');
     const activo = casilla(a.activo !== false, 'Activo (se puede recibir y escoger)');
     const obs = h('textarea.campo', { rows: 2, maxlength: 300, 'aria-label': 'Observación (opcional)' }, a.observacion || '');
     const minimos = (ctx.cat.ubicaciones || []).filter((u) => u.activo !== false).map((u) => {
@@ -65,7 +65,7 @@ export function formArticulo(ctx, art, pre = {}) {
       const i = texto(actual != null && Number(actual) > 0 ? String(actual).replace('.', ',') : '', { inputmode: 'decimal', 'aria-label': 'Mínimo en ' + u.nombre, placeholder: 'Sin mínimo' });
       return { u, i, el: h('label.etq', u.nombre, i) };
     });
-    const pintarVig = () => { const c = (ctx.cat.categorias || []).find((x) => x.id === categ.value); vigAyuda.textContent = 'Vacío = lo que diga la categoría' + (c ? ' («' + c.nombre + '»: ' + (c.vigencia_dias == null ? 'no vence' : c.vigencia_dias === 0 ? 'vence el mismo día' : plural(c.vigencia_dias, 'día', 'días')) + ')' : '') + '.'; };
+    const pintarVig = () => { const c = (ctx.cat.categorias || []).find((x) => x.id === categ.value); vigAyuda.textContent = 'Vacío = lo que diga la categoría' + (c ? ' («' + c.nombre + '»: ' + (c.vigencia_dias == null ? 'sin plazo de salida' : c.vigencia_dias === 0 ? 'sale el mismo día' : plural(c.vigencia_dias, 'día', 'días')) + ')' : '') + '.'; };
     categ.addEventListener('change', () => { pintarVig(); if (!art) { const c = (ctx.cat.categorias || []).find((x) => x.id === categ.value); if (c?.unidad) unidad.value = c.unidad; } });
     pintarVig();
     formAdmin({ titulo: art ? 'Artículo: ' + a.nombre : 'Artículo nuevo', ancho: 700, alCerrar: (r) => ok(r),
@@ -102,7 +102,7 @@ async function verArticulos(ctx) {
     const arts = d.articulos || [];
     poner(lista, ...(arts.length ? arts.map((a) => h('button.inv-cat-fila' + (a.activo === false ? '.apagado' : ''), { type: 'button', onclick: async () => { if (await formArticulo(ctx, a)) cargar(); } },
       h('span.inv-cat-dato', h('strong', a.nombre, a.activo === false ? h('span.chip', 'Desactivado') : null),
-        h('small', [a.categoria, 'se cuenta en ' + unidadTxt(a.unidad, 2), a.cabys ? 'CABYS ' + a.cabys : 'sin CABYS', a.no_vence || a.vigencia_efectiva == null ? 'no vence' : 'dura ' + plural(a.vigencia_efectiva, 'día', 'días')].join(' · ')),
+        h('small', [a.categoria, 'se cuenta en ' + unidadTxt(a.unidad, 2), a.cabys ? 'CABYS ' + a.cabys : 'sin CABYS', a.no_vence || a.vigencia_efectiva == null ? 'sin plazo de salida' : 'plazo de ' + plural(a.vigencia_efectiva, 'día', 'días')].join(' · ')),
         (a.minimos || []).filter((m) => Number(m.minimo) > 0).length ? h('small', 'Mínimos: ' + a.minimos.filter((m) => Number(m.minimo) > 0).map((m) => m.ubicacion + ' ' + cantTxt(m.minimo, a.unidad)).join(', ')) : null),
       h('span.inv-cat-num.cifra', cantTxt(a.existencia, a.unidad), h('small', money(a.valor))), h('span.inv-exis-ver', 'Cambiar'))) : [vacio(q ? 'Ningún artículo coincide.' : 'Todavía no hay artículos. Toque «Agregar artículo».')]),
     d.truncado ? aviso('espera', h('p', 'Se muestran los primeros 1 000. Use el buscador.')) : null);
@@ -117,8 +117,8 @@ async function verCategorias(ctx) {
   const pintar = () => poner(lista, ...((ctx.cat.categorias || []).length ? ctx.cat.categorias.map((c) => h('button.inv-cat-fila' + (c.activo === false ? '.apagado' : ''), { type: 'button', onclick: () => formCategoria(ctx, c, pintar) },
     h('span.inv-cat-dato', h('strong', c.nombre, c.activo === false ? h('span.chip', 'Desactivada') : null),
       h('small', ['entra a ' + (c.entrada_ubicacion_id ? (ctx.cat.ubicaciones || []).find((u) => u.id === c.entrada_ubicacion_id)?.nombre || 'una ubicación fija' : c.entrada === 'local' ? 'el local de la empresa de la factura' : 'la bodega central'),
-        c.vigencia_dias == null ? 'no vence' : c.vigencia_dias === 0 ? 'vence el mismo día' : 'dura ' + plural(c.vigencia_dias, 'día', 'días'),
-        c.vigencia_dias != null ? (c.salida_automatica ? 'al vencer sale sola' : 'al vencer solo avisa') : '', plural(c.articulos || 0, 'artículo', 'artículos')].filter(Boolean).join(' · '))),
+        c.vigencia_dias == null ? 'sin plazo de salida' : c.vigencia_dias === 0 ? 'sale el mismo día' : 'plazo de ' + plural(c.vigencia_dias, 'día', 'días'),
+        c.vigencia_dias != null ? (c.salida_automatica ? 'al cumplirse el plazo sale sola' : 'al cumplirse el plazo solo avisa') : '', plural(c.articulos || 0, 'artículo', 'artículos')].filter(Boolean).join(' · '))),
     h('span.inv-exis-ver', 'Cambiar'))) : [vacio('Todavía no hay categorías.')]));
   const nuevo = h('button.btn.primario', { type: 'button', onclick: () => formCategoria(ctx, null, pintar) }, 'Agregar categoría');
   const v = ventana({ titulo: 'Categorías', volver: 'Catálogo', contenido: [h('div.inv-ventana-cab', h('p', 'La vigencia son los días completos que se puede usar, contando el día en que entra: con 7, lo que entra un lunes se usa hasta el domingo y el lunes siguiente sale solo. «Sale sola» lo saca del inventario cada mañana a las 5:30, como consumo.'), nuevo), lista] });
@@ -137,7 +137,7 @@ function formCategoria(ctx, c, alGuardar) {
   const obs = h('textarea.campo', { rows: 2, maxlength: 300, 'aria-label': 'Observación' }, x.observacion || '');
   formAdmin({ titulo: c ? 'Categoría: ' + c.nombre : 'Categoría nueva',
     partes: [h('label.etq', 'Nombre', nombre), h('label.etq', 'Adónde entra al recibir', entrada), h('label.etq', 'Ubicación fija (opcional)', fija),
-      h('div.inv-form-fila', h('label.etq', 'Días que dura', vig, h('small', 'Vacío = no vence. 1 = solo el día en que entra. 7 = una semana completa contando ese día.')), h('label.etq', 'Unidad para artículos nuevos', unidad)),
+      h('div.inv-form-fila', h('label.etq', 'Días que dura', vig, h('small', 'Vacío = sin plazo de salida. 1 = solo el día en que entra. 7 = una semana completa contando ese día.')), h('label.etq', 'Unidad para artículos nuevos', unidad)),
       sale.el, h('div.inv-form-fila', h('label.etq', 'Orden en las listas (opcional)', orden), c ? activo.el : h('span')), h('label.etq', 'Observación (opcional)', obs)],
     hacer: (idem) => {
       const p = { nombre: nombreValido(nombre.value), entrada: entrada.value, entrada_ubicacion_id: fija.value || null, vigencia_dias: enteroONulo(vig.value, 'Días que dura', 0, 36500), salida_automatica: sale.i.checked, unidad: unidad.value, observacion: obs.value.trim() || null };
@@ -352,7 +352,7 @@ async function verConfig(ctx) {
   const v = ventana({ titulo: 'Configuración', volver: 'Catálogo', contenido: [
     h('div.inv-form',
       h('label.etq', 'Facturas emitidas desde', desde, h('small', 'Solo las facturas emitidas desde este día salen en «Por recibir».')),
-      h('label.etq', 'Avisar con cuántos días de anticipación', dias, h('small', 'El aviso «Vencen pronto» incluye hoy y los próximos días que diga aquí (0 a 30).')),
+      h('label.etq', 'Avisar con cuántos días de anticipación', dias, h('small', 'El aviso «Cumplen su plazo» incluye hoy y los próximos días que diga aquí (0 a 30).')),
       h('label.inv-casilla', completo, h('span', h('strong', 'Sistema completo de inventario'), h('small', 'Apagado (inventario simple): al recibir una factura no se pregunta dónde se guarda ni el vencimiento, y la conversión solo se pide en los unitarios. Encendido: se pide todo el detalle en cada línea.'))),
       zona, h('div.inv-barra-btns', ok))] });
   enfocar(v.cuerpo);

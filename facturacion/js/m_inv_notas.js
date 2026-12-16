@@ -92,7 +92,7 @@ export async function abrir(ctx) {
       alTerminar: (r, { repetida }) => { d.cerrar(); toastOk('Listo: se devolvió mercadería por ' + money(r.valor_total) + ' (al costo, sin IVA).' + repetidaTxt(repetida)); } });
     ok.addEventListener('click', () => acc.ejecutar());
     const d = dialogo({ titulo: 'Devolver mercadería', ancho: 760, contenido: [
-      h('p', 'Sale del inventario lo que se le devolvió a ' + proveedorTxt(n.proveedor_nombre) + '. Primero sale lo de la factura enlazada y después lo que vence primero.'),
+      h('p', 'Sale del inventario lo que se le devolvió a ' + proveedorTxt(n.proveedor_nombre) + '. Primero sale lo de la factura enlazada y después lo que cumple su plazo primero.'),
       h('label.etq', 'De dónde sale', sel), h('h3', 'Qué se devolvió'), items.el, h('label.etq', 'Motivo (opcional)', motivo), zona],
       botones: [{ texto: 'No, volver', onclick: (c) => c() }] });
     d.el.querySelector('.modal-pie').append(ok);
