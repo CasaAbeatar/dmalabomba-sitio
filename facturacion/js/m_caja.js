@@ -15,7 +15,8 @@ import { flotanteSinpe } from './sinpe_flotante.js';
 import { TARIFAS_IVA, tarifaDeLinea, desgloseIva, tarifaHabitual } from './iva.js';
 import { infoActividad, textoActividad } from './actividades.js';
 import { ordenarMenu } from './orden_menu.js';
-import { h, money, money0, num, leerNumero, toast, modal, pedir, confirmar, conBoton, esqueleto, bloqueError, nombreLocal, textoDeError, TIPOS_SERVICIO, TIPOS_DOC, TIPOS_ID, MEDIOS, describirEstado, traducirHacienda, numeroDoc, nombrePropio } from './util.js';
+import { enviarPorWhatsappDeCaja } from './m_whatsapp_factura.js';
+import { h, money, money0, alinearColones, num, leerNumero, toast, modal, pedir, confirmar, conBoton, esqueleto, bloqueError, nombreLocal, textoDeError, TIPOS_SERVICIO, TIPOS_DOC, TIPOS_ID, MEDIOS, describirEstado, traducirHacienda, numeroDoc, nombrePropio } from './util.js';
 
 const CSS_URL = new URL('../css/caja.css', import.meta.url).href;
 function cargarCss() {
@@ -102,7 +103,7 @@ function describirCobro(estado, mensaje) {
     // El código -37 (provincia, cantón o distrito del emisor) es solo un aviso: no es la causa del rechazo, así que no se mezcla con el motivo real
     const causas = items.filter((i) => i.codigo !== '-37');
     if (causas.length && causas.length < items.length) {
-      return { ...d, texto: 'Cobro registrado, pero Hacienda no aceptó el comprobante. Motivo: ' + causas.map((i) => i.texto).join(' ') + ' Avise a la persona encargada; el documento queda en «Anular y reimprimir».' };
+      return { ...d, texto: 'Cobro registrado, pero Hacienda no aceptó el comprobante. Motivo: ' + causas.map((i) => i.texto).join(' ') + ' Avise a un administrador; el documento queda en «Anular y reimprimir».' };
     }
   }
   return d;
@@ -134,6 +135,7 @@ const ventasEnDuda = new Set();
 // sale una ventana con el número del documento, el estado y, si la impresión automática está encendida, se imprime igual.
 function avisoCobroSinCaja(comp, app, aviso) {
   const aj = ajustesImp();
+  imp().then((m) => m.abrirCajaSiEfectivo(comp)).catch(() => {}); // la caja de dinero se abre sola si se cobró en efectivo
   const num = numeroDoc(comp.consecutivo);
   const nombreDoc = comp.tipo_doc === '01' ? 'factura' : 'tiquete';
   const impEstado = h('p.tenue-linea', { role: 'status' });
@@ -241,6 +243,7 @@ export default {
     let zonaCambioEn = 0; // cuándo se movió lo que hay bajo el dedo (panel de opciones, cajón)
     const recienMovida = () => performance.now() - zonaCambioEn < 450; // un segundo toque casi simultáneo no agrega nada
     let roCajones = null; // observador del tamaño de la tira de cajones (se desconecta al salir)
+    let totalesAlineados = new Map(); // total de cada línea ya con el ₡ alineado (se calcula al pintar la cuenta)
     let zonaEfectivo = null; // las cajitas de entrada y salida de efectivo (arriba a la derecha); se actualizan solas, sin tocar la cuenta
     let buscador = null, asideCuenta = null, barraCuentas = null, gridProd = null, tabsCajon = null, panelOpc = null, medioCat = null, barraMovil = null, cajaEl = null, buscadorWrap = null;
     const tarjetas = new Map(); // producto_id -> badge (productos que se cobran con un toque)
@@ -464,7 +467,7 @@ export default {
       const borrar = h('button.btn', { type: 'button', hidden: true, onclick: () => { limpiar(); inp.focus(); } }, 'Borrar búsqueda');
       const lista = h('div.resultados', { role: 'listbox', 'aria-label': 'Resultados', hidden: true });
       const el = h('div.buscador-caja' + (enLinea ? '.en-linea' : ''),
-        h('label.etq', { for: id }, h('span.rotulo', h('span', 'Buscar producto'), h('small', 'Escriba parte del nombre en cualquier orden (ej. ham dob) o el código de 6 dígitos')),
+        h('label.etq', { for: id }, h('span.rotulo', h('span', 'Buscar producto')),
           h('span.buscador-fila', inp, borrar)),
         lista);
       function marcar() { [...lista.querySelectorAll('.res-item')].forEach((b, i) => b.setAttribute('aria-selected', String(i === sel))); lista.querySelector('.res-item[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }); }
@@ -687,8 +690,8 @@ export default {
       const envoltura = h('div.cuentas-envoltura', lista);
       // Los ajustes de la impresora ya no están aquí: viven en Administración, Configuración
       barraCuentas.replaceChildren(envoltura,
-        h('button.btn.btn-efectivo', { type: 'button', onclick: seguro(abrirEfectivo) }, 'Efectivo'),
-        // Orden de Emil (6 nov 2026): a la derecha de Efectivo, un botón ámbar «Cuenta nueva» para abrir cuentas nuevas
+        h('button.btn.btn-efectivo', { type: 'button', 'aria-label': 'Entradas y salidas de efectivo', onclick: seguro(abrirEfectivo) }, h('span', 'Entradas y salidas'), h('span.btn-efectivo-sub', 'de efectivo')),
+        // Orden de Emil (6 nov 2026): a la derecha de «Entradas y salidas» (antes «Efectivo», que se confundía con la forma de pago), un botón ámbar «Cuenta nueva» para abrir cuentas nuevas
         h('button.btn.ambar.btn-cuenta-nueva', { type: 'button', onclick: seguro(nuevaCuenta) }, 'Cuenta nueva'));
     }
 
@@ -1013,6 +1016,12 @@ export default {
         h('div.desc-ctl', inp, ok, aplicado ? h('button.btn.desc-quitar', { type: 'button', 'aria-label': 'Quitar el descuento de ' + l.descripcion, onclick: () => quitarDescuento(l) }, 'Quitar') : null),
         prev, err);
     }
+    // El total de cada línea va con el ₡ en una sola columna: todas con o sin decimales (si alguna lleva céntimos, todas), rellenadas al mismo ancho
+    function alinearTotales(lineas) {
+      const enteras = lineas.every((l) => Number.isInteger(Math.round(Number(l.total_linea) * 100) / 100));
+      const t = alinearColones(lineas.map((l) => (enteras ? money0(l.total_linea) : money(l.total_linea))));
+      totalesAlineados = new Map(lineas.map((l, i) => [l.id, t[i]]));
+    }
     function filaLinea(l) {
       const prod = prodPorId.get(l.producto_id);
       const editada = !!prod && !prod.precio_abierto && cents(l.precio_final) !== cents(prod.precio_final);
@@ -1063,7 +1072,7 @@ export default {
       const quitar = h('button.linea-x', { type: 'button', 'aria-label': 'Quitar ' + l.descripcion + ' de la cuenta', title: 'Quitar de la cuenta', onclick: () => accion(async () => { cur = await api.lineaQuitar(l.id); lineasAbiertas.delete(l.id); repintar(); toast('Quitado: ' + l.descripcion); }) }, '×');
       return h('div.linea' + (editada ? '.editada' : '') + (desc ? '.con-descuento' : '') + (detalleCambiado || tarifaCambiada ? '.personalizada' : '') + (abierta ? '.abierta' : ''), { 'data-linea': l.id },
         nombreBtn, qty, precio,
-        desc ? h('div.linea-total.con-desc', h('s.bruto', { title: 'Precio sin descuento' }, money(brutoLinea(l)).replace(/,00$/, '')), h('span.neto', money(l.total_linea).replace(/,00$/, ''))) : h('div.linea-total', money(l.total_linea).replace(/,00$/, '')),
+        desc ? h('div.linea-total.con-desc', h('s.bruto', { title: 'Precio sin descuento' }, money(brutoLinea(l)).replace(/,00$/, '')), h('span.neto', totalesAlineados.get(l.id) ?? money(l.total_linea))) : h('div.linea-total', totalesAlineados.get(l.id) ?? money(l.total_linea)),
         quitar,
         marcas.length ? h('div.linea-sub', marcas) : null,
         abierta ? h('div.linea-pie',
@@ -1155,8 +1164,10 @@ export default {
       }
       const rot = tasas.size === 1 ? 'IVA ' + String([...tasas][0]).replace('.', ',') + ' %' : 'IVA';
       const rebajado = cur.lineas.reduce((a, l) => a + (descDe(l) ? Math.max(0, brutoLinea(l) - Number(l.total_linea)) : 0), 0);
-      return h('div.desglose', rebajado > 0 ? h('div.desg-desc', h('span', 'Descuentos ya restados'), h('span', '− ' + money(r2(rebajado)))) : null,
-        h('div', h('span', 'Neto sin IVA'), h('span', money(r2(neto)))), h('div', h('span', rot), h('span', money(r2(iva)))));
+      const col = alinearColones([...(rebajado > 0 ? ['\u2212' + money(r2(rebajado))] : []), money(r2(neto)), money(r2(iva))]); // el ₡ de las tres cifras en la misma columna
+      const [cDesc, cNeto, cIva] = rebajado > 0 ? col : [null, ...col];
+      return h('div.desglose', rebajado > 0 ? h('div.desg-desc', h('span', 'Descuentos ya restados'), h('span', cDesc)) : null,
+        h('div', h('span', 'Neto sin IVA'), h('span', cNeto)), h('div', h('span', rot), h('span', cIva)));
     }
 
     // Entradas y salidas de efectivo: un botón siempre a la vista; las cajas se abren en una ventana y no ocupan lugar junto a la cuenta
@@ -1167,7 +1178,6 @@ export default {
         alGuardar: (v) => import('./imprimir_caja.js').then((m) => m.imprimirValeAuto(app.soc, { ...(app.turno || {}), terminal: app.terminal }, { ...v, quien: app.ctx?.nombre || app.usuario, cuando: new Date() })).catch(() => false) });
       zonaEfectivo = zona;
       modal({ titulo: 'Entradas y salidas de efectivo', ancho: 640, contenido: zona.el, bloqueo: () => (zona.ocupado() ? 'Se está guardando el movimiento. Espere un momento.' : ''),
-        botones: [{ texto: 'Cerrar', onclick: (c) => { if (zona.ocupado()) { toast('Se está guardando el movimiento. Espere un momento.', 'error'); return; } c(); } }],
         alCerrar: () => { zona.destruir(); if (zonaEfectivo === zona) zonaEfectivo = null; } });
     }
 
@@ -1198,7 +1208,7 @@ export default {
         : null;
       // El cliente y su aviso de tarifa van dentro de la parte que se desliza: así nunca le quitan lugar a las líneas
       const lineas = h('div.cuenta-lineas', panelCliente(),
-        h('div.cuenta-items', cur.lineas.length ? [h('div.lineas-cab', { 'aria-hidden': 'true' }, h('span', 'Producto'), h('span', 'Cant.'), h('span', 'Precio'), h('span', 'Total'), h('span')), ...cur.lineas.map(filaLinea)] : h('div.vacio', { style: 'margin:.8rem 0' }, 'La cuenta está vacía. Toque un producto o búsquelo arriba.')));
+        h('div.cuenta-items', cur.lineas.length ? [h('div.lineas-cab', { 'aria-hidden': 'true' }, h('span', 'Producto'), h('span', 'Cant.'), h('span', 'Precio'), h('span', 'Total'), h('span')), ...(alinearTotales(cur.lineas), cur.lineas.map(filaLinea))] : h('div.vacio', { style: 'margin:.8rem 0' }, 'La cuenta está vacía. Toque un producto o búsquelo arriba.')));
       asideCuenta.replaceChildren(
         h('div.cuenta-cab',
           h('div', h('h2', v.tipo_servicio === 'buffet' && v.referencia ? v.referencia : (TIPOS_SERVICIO[v.tipo_servicio] || v.tipo_servicio) + ' ' + numCuenta(v.numero)), h('div.sub', (v.tipo_servicio === 'buffet' && v.referencia ? [numCuenta(v.numero), v.telefono].filter(Boolean).join(' · ') : detalle) || (v.tipo_servicio === 'buffet' ? 'Cuenta nueva' : 'Falta el nombre'))),
@@ -1312,6 +1322,7 @@ export default {
       const btnElegir = h('button.btn.ambar', { type: 'button', onclick: () => selectorCliente(app, { alElegir: elegirCliente }) }, 'Elegir cliente (factura)');
       const btnQuitarCli = h('button.btn.suave', { type: 'button', onclick: async () => { if (cur && (cur.lineas || []).some((l) => l.exoneracion)) { await quitarExo(true); } cliente = null; actividadFactura = null; pintarCliente(); asignarCliente(null); } }, 'Quitar cliente');
       const actEl = h('div.cobro-act', { hidden: true });
+      const corEl = h('div.cobro-act.cobro-correos', { hidden: true }); // a qué correos se envía la factura (y agregar uno nuevo); va junto al cliente
       const tarEl = h('div.cobro-tarifa', { hidden: true });
       const exoEl = h('div.cobro-tarifa.cobro-exo', { hidden: true });
       const editEl = h('div.cobro-editar', { hidden: true }); // corrección rápida de los datos del cliente, sin salir del cobro
@@ -1401,7 +1412,7 @@ export default {
       }
       const vigilaAjustes = new MutationObserver(() => pintarImp());
       vigilaAjustes.observe(document.body, { childList: true });
-      const btnVolver = h('button.btn', { type: 'button', onclick: () => { if (!cobrando) m.cerrar(); } }, 'Volver');
+      const btnVolver = h('button.btn', { type: 'button', onclick: () => { if (cobrando) { toast('El cobro va en camino. Espere a que termine; la ventana se cierra sola.', 'error', 5000); return; } m.cerrar(); } }, 'Volver');
       // Un Enter que llega solo (tecla sostenida, o el Enter que acaba de abrir esta ventana) no cobra: el cobro necesita un toque o un Enter a propósito
       const btnCobrar = h('button.btn.primario.grande.btn-confirmar-cobro', { type: 'button', onclick: (ev) => { if (bloqueo) { irAlBloqueo(); return; } if (ev.detail === 0 && performance.now() - abiertaEn < 500) return; confirmarCobro(); } }, 'Cobrar');
       const razonCobro = h('p.cobro-razon', { hidden: true, role: 'status' }, 'No se puede cobrar: lea el aviso de arriba.');
@@ -1423,16 +1434,21 @@ export default {
           docLinea),
         avisoRep,
         cajaBloqueo,
-        listaPagos,
-        h('div.cobro-doc', h('div', h('div', docTxt), h('div', cliTxt)), h('div.fila', btnElegir, btnEditar, btnQuitarCli)),
-        tipoIdEl,
-        editEl,
-        tarEl,
-        exoEl,
-        actEl,
-        avisoCortesia,
-        formaPago, sinpeEl, etqMonto,
-        refEtq, refNota, btnOtro, bloqueMixto, errEl, btnRevisar,
+        // Pantalla completa (4 dic 2026): en computadora el cliente y el correo van a la izquierda y el pago a la derecha, para verlo todo sin bajar; en celular quedan en una sola columna, en el mismo orden de siempre
+        h('div.cobro-cols',
+          h('div.cobro-col-cli',
+            h('div.cobro-doc', h('div', h('div', docTxt), h('div', cliTxt)), h('div.fila', btnElegir, btnEditar, btnQuitarCli)),
+            tipoIdEl,
+            editEl,
+            tarEl,
+            exoEl,
+            corEl),
+          h('div.cobro-col-pago',
+            listaPagos,
+            avisoCortesia,
+            formaPago, sinpeEl, etqMonto,
+            refEtq, refNota, btnOtro, bloqueMixto, errEl, btnRevisar,
+            actEl)),
         h('div.cobro-pie', pedirMedio, razonCobro, btnVolver, btnCobrar));
 
       const sinErr = () => { errEl.hidden = true; };
@@ -1522,9 +1538,10 @@ export default {
         editEl.hidden = false; iNom.focus();
       }
       function pintarCliente() {
-        docTxt.textContent = 'Documento: ' + (cliente ? TIPOS_DOC['01'] : TIPOS_DOC['04'] + ' (sin cliente)');
-        cliTxt.textContent = cliente ? 'Cliente: ' + nombrePropio(cliente.nombre) + ' · ' + cliente.identificacion : '¿El cliente necesita factura a su nombre? Elíjalo aquí antes de cobrar.';
-        docLinea.textContent = cliente ? 'Se emite: ' + TIPOS_DOC['01'] + ' a nombre de ' + nombrePropio(cliente.nombre) : 'Se emite: ' + TIPOS_DOC['04'] + ', sin cliente';
+        docTxt.textContent = cliente ? TIPOS_DOC['01'] : TIPOS_DOC['04'] + ' (sin cliente)';
+        cliTxt.textContent = cliente ? nombrePropio(cliente.nombre) + ' · ' + cliente.identificacion : ''; cliTxt.hidden = !cliente;
+        // 13 dic 2026: sin cliente (tiquete, lo normal) la línea fija no se muestra; con cliente sí, para que se vea siempre a nombre de quién sale la factura
+        docLinea.hidden = false; docLinea.textContent = cliente ? 'Se emite factura a nombre de ' + nombrePropio(cliente.nombre) : 'Se emite tiquete electrónico (sin cliente)';
         btnElegir.textContent = cliente ? 'Cambiar cliente' : 'Elegir cliente (factura)';
         btnQuitarCli.hidden = !cliente;
         btnEditar.hidden = !cliente; if (!cliente) { editEl.hidden = true; editEl.replaceChildren(); }
@@ -1606,12 +1623,52 @@ export default {
         tarEl.replaceChildren(...(a ? [a] : []));
       }
 
+      /* Correo nuevo del cliente (4 dic 2026, orden de Emil): los clientes grandes dan varios correos y a veces llega alguien que no está en la lista.
+         Se escribe aquí mismo, queda guardado en la ficha del cliente (fx_cliente_correo_corregir, que valida y guarda la lista completa) y se marca para esta factura. */
+      const inpCorreoNuevo = h('input', { type: 'text', inputmode: 'email', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', maxlength: 700, 'aria-label': 'Escriba un correo nuevo para este cliente', placeholder: 'correo@ejemplo.com' });
+      const errCorreoNuevo = h('div.error-caja', { hidden: true, role: 'alert' });
+      const btnCorreoNuevo = h('button.btn.primario', { type: 'button' }, 'Agregar correo');
+      let agregandoCorreo = false;
+      async function agregarCorreoNuevo() {
+        if (agregandoCorreo || !cliente || terminado || cobrando) return;
+        errCorreoNuevo.hidden = true;
+        const nuevos = [...new Set(inpCorreoNuevo.value.trim().toLowerCase().split(/[,;\s]+/).filter(Boolean))];
+        const fallo = (t) => { errCorreoNuevo.textContent = t; errCorreoNuevo.hidden = false; };
+        if (!nuevos.length) { fallo('Escriba el correo que quiere agregar.'); return; }
+        const malo = nuevos.find((c) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c));
+        if (malo) { fallo('El correo «' + malo + '» no parece válido. Revise que tenga @ y un punto después, sin espacios.'); return; }
+        const actuales = correosDe().map((c) => c.toLowerCase());
+        const todos = [...actuales]; nuevos.forEach((c) => { if (!todos.includes(c)) todos.push(c); });
+        if (todos.length === actuales.length) { // ya estaba: solo se marca para esta factura
+          nuevos.forEach((c) => correosOff.delete(c)); pantalla?.correos([...correosOff]); inpCorreoNuevo.value = '';
+          toast('Ese correo ya estaba en la lista. Quedó marcado para esta factura.'); pintarActividad(); return;
+        }
+        if (todos.length > 8) { fallo('Cada cliente puede tener hasta 8 correos. Quite alguno con «Corregir datos» antes de agregar otro.'); return; }
+        const idCli = cliente.id;
+        agregandoCorreo = true; btnCorreoNuevo.disabled = true;
+        try {
+          const nuevoCli = await api.clienteCorreoCorregir(socId, idCli, todos.join(', '));
+          if (!cliente || cliente.id !== idCli || terminado) return;
+          cliente = { ...cliente, ...nuevoCli };
+          if (cur?.cliente?.id === idCli) { cur = { ...cur, cliente: { ...cur.cliente, ...nuevoCli } }; pantalla?.cuenta(cur); }
+          nuevos.forEach((c) => correosOff.delete(c)); // el correo nuevo queda marcado; lo que la cajera ya había quitado sigue quitado
+          pantalla?.correos([...correosOff]);
+          inpCorreoNuevo.value = '';
+          toast('Correo agregado a la ficha del cliente y marcado para esta factura.');
+          pintarCliente(); actualizar();
+        } catch (e) { fallo(textoDeError(e)); }
+        finally { agregandoCorreo = false; btnCorreoNuevo.disabled = false; }
+      }
+      btnCorreoNuevo.addEventListener('click', agregarCorreoNuevo);
+      inpCorreoNuevo.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); agregarCorreoNuevo(); } });
+      inpCorreoNuevo.addEventListener('input', () => { errCorreoNuevo.hidden = true; });
+
       /* Actividad del cliente para esta factura: la principal del cliente, o la que pida para esta factura */
       const codigoActividad = () => actividadFactura || cliente?.actividad_codigo || '';
       const manualActividad = (cod) => !!(cliente?.actividades || []).find((x) => x.codigo === cod && x.manual);
       function pintarActividad() {
-        actEl.hidden = !cliente;
-        if (!cliente) { actEl.replaceChildren(); return; }
+        actEl.hidden = !cliente; corEl.hidden = !cliente;
+        if (!cliente) { actEl.replaceChildren(); corEl.replaceChildren(); return; }
         const cod = codigoActividad();
         const lista = cliente.actividades || [];
         const fueraDeLista = !!cod && !!cliente.verificado && lista.some((x) => !x.manual) && !lista.some((x) => x.codigo === cod && !x.manual);
@@ -1624,15 +1681,19 @@ export default {
             h('button.btn', { type: 'button', onclick: () => vistaActividad() }, 'Cambiar')),
           cod ? null : h('small.tenue', 'Si el cliente declara IVA y pide que se anote su actividad, toque «Cambiar» y escriba el código.'),
           fueraDeLista ? h('div.act-aviso', 'Este código no está entre las actividades que Hacienda tiene para este cliente. Hacienda podría rechazar la factura.') : null,
-          (!cliente.correo && !sinCorreo()) ? h('div.act-aviso', correoActivo(app)
-            ? 'Este cliente no tiene correo. La factura se emite igual, pero la copia impresa no le sirve como gasto o crédito: con el correo recibiría el archivo que sí le sirve. Puede agregarlo en Clientes.'
-            : 'Este cliente no tiene correo guardado. La factura se emite igual. Hoy el sistema no envía correos: entregue el comprobante impreso. Puede agregar el correo en Clientes para cuando se active el envío.') : null,
-          correosDe().length > 1 ? h('div.correos-elegir',
-            h('div.et', 'Enviar la factura a:'),
-            ...correosDe().map((c) => h('label.correo-op', h('input', { type: 'checkbox', checked: !correosOff.has(c.toLowerCase()), onchange: (ev) => { if (ev.target.checked) correosOff.delete(c.toLowerCase()); else correosOff.add(c.toLowerCase()); pantalla?.correos([...correosOff]); pintarActividad(); } }), ' ' + c)),
-            correosDe().every((c) => correosOff.has(c.toLowerCase())) ? h('small.tenue', 'Sin ninguno marcado, la factura se emite pero no se envía por correo.') : null) : null,
           sinDireccion(cliente) ? h('div.act-aviso', 'Este cliente no tiene dirección guardada. La factura se emite igual y sale sin dirección; puede agregarla en Clientes si el cliente la quiere.') : null,
         ].filter(Boolean));
+        corEl.replaceChildren(...[
+          (!cliente.correo && !sinCorreo()) ? h('div.act-aviso', correoActivo(app)
+            ? 'Este cliente no tiene correo. La factura se emite igual, pero la copia impresa no le sirve como gasto o crédito: con el correo recibiría el archivo que sí le sirve. Puede agregarlo aquí abajo, en «Agregar otro correo».'
+            : 'Este cliente no tiene correo guardado. La factura se emite igual. Hoy el sistema no envía correos: entregue el comprobante impreso. Puede agregar el correo aquí abajo, en «Agregar otro correo», para cuando se active el envío.') : null,
+          !sinCorreo() ? h('div.correos-elegir',
+            h('div.et', correosDe().length ? 'Enviar la factura a:' : 'Correo para esta factura:'),
+            ...correosDe().map((c) => h('label.correo-op', h('input', { type: 'checkbox', checked: !correosOff.has(c.toLowerCase()), onchange: (ev) => { if (ev.target.checked) correosOff.delete(c.toLowerCase()); else correosOff.add(c.toLowerCase()); pantalla?.correos([...correosOff]); pintarActividad(); } }), ' ' + c)),
+            correosDe().length && correosDe().every((c) => correosOff.has(c.toLowerCase())) ? h('small.tenue', 'Sin ninguno marcado, la factura se emite pero no se envía por correo.') : null,
+            h('div.correo-nuevo', h('div.et', 'Agregar otro correo (se guarda en el cliente):'), h('div.cc-ced-fila', inpCorreoNuevo, btnCorreoNuevo), errCorreoNuevo)) : null,
+        ].filter(Boolean));
+        corEl.hidden = !corEl.children.length; // sin nada que mostrar no queda un recuadro vacío
       }
       function actualizar() {
         mediosBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.medio === medio)));
@@ -1790,6 +1851,9 @@ export default {
       }
       async function confirmarCobro() {
         if (cobrando || terminado || duda || bloqueo || ventasEnCobro.has(ventaId)) return;
+        // Revisión 4 dic: el correo nuevo debe estar guardado y marcado ANTES de cobrar; si no, la factura saldría sin ir a él y la cajera creería que sí
+        if (agregandoCorreo) { conErr('Se está guardando el correo nuevo. Espere un segundo y toque «Cobrar» otra vez.'); return; }
+        if (cliente && inpCorreoNuevo.value.trim()) { conErr('Escribió un correo pero todavía no lo agregó. Toque «Agregar correo» para guardarlo, o bórrelo para cobrar sin él.'); try { inpCorreoNuevo.focus(); inpCorreoNuevo.scrollIntoView({ block: 'center' }); } catch { /* nada */ } return; }
         const b = borrador();
         const r = calcularPagos(entradas(), totalC);
         if (b.malo || !r.ok) { conErr(r.error || 'Los pagos todavía no cubren el total.'); return; }
@@ -1818,7 +1882,7 @@ export default {
             sin.sinCobrar = true; throw sin;
           }
           // Si la cajera destildó algún correo, se guarda la elección ANTES de cobrar (la base la rechaza si la venta ya está cobrada). Sin cambios no se llama a nada.
-          if (cliente && correosOff.size && correosDe().length > 1) {
+          if (cliente && correosDe().some((c) => correosOff.has(c.toLowerCase()))) { // también con un solo correo: ahora se puede destildar
             const elegidos = correosDe().filter((c) => !correosOff.has(c.toLowerCase()));
             try { await api.ventaCorreos(ventaId, elegidos); }
             catch (e3) { const sin = new Error('No se pudo guardar a qué correos enviar la factura. No se cobró nada. ' + (e3 && e3.message ? e3.message : '')); sin.sinCobrar = true; throw sin; }
@@ -1866,9 +1930,10 @@ export default {
       }));
 
       // Con el cobro en camino la ventana no se puede cerrar (ni con Escape, ni tocando fuera, ni con «Volver», ni con el botón Atrás)
-      m = modal({ titulo: 'Cobrar', contenido: raiz, ancho: 960,
+      m = modal({ titulo: 'Cobrar', contenido: raiz, ancho: 4000,
         bloqueo: () => (cobrando ? 'El cobro va en camino. Espere a que termine; la ventana se cierra sola.' : ''),
         alCerrar: () => { cobroAbierto = false; refRevision.destruir(); listaSinpeCobro?.destruir(); listaSinpeCobro = null; if (!terminado) pantalla?.cerrarPago(cur); vigilaAjustes.disconnect(); if (vivo && !terminado && buscador && fino()) buscador.inp.focus(); } });
+      m.el.parentElement.classList.add('cobro-fondo'); m.el.classList.add('cobro-ventana'); // ocupa toda la pantalla, ya no flota
       avisarCreada();
       pantalla?.pago(cur);
       mostrar(vistaPago);
@@ -1881,11 +1946,19 @@ export default {
     // comp = comprobante que devolvió el servidor (con pagos_snapshot: en efectivo trae recibido y vuelto). vueltoLocal solo sirve si el servidor no lo trajo.
     function exito(comp, vueltoLocal, aviso) {
       const aj = ajustesImp();
+      imp().then((m) => m.abrirCajaSiEfectivo(comp)).catch(() => {}); // la caja de dinero se abre sola si se cobró en efectivo
       const compId = comp.id;
       let abierto = true;
       const chip = h('span.chip');
       const msgEstado = h('p.tenue-linea');
-      const impEstado = h('p.tenue-linea', { role: 'status' });
+      const estadoBox = h('div.estado-caja', chip);
+      const impEstado = h('p.tenue-linea', { role: 'status', hidden: true });
+      // 16 dic 2026 (decisión de Emil): «Enviar por WhatsApp» está SIEMPRE en «Cobro listo», desde el momento uno y con la impresión bien o mal, porque el cliente puede pedir la factura aunque ya tenga el impreso.
+      // No espera a Hacienda: el PDF y el XML firmado salen al instante y la respuesta de Hacienda sale sola cuando Hacienda responda (lo explica la ventana de envío). Solo si Hacienda rechaza el documento se apaga, porque ya no es válido.
+      // No pregunta si el cliente tiene WhatsApp.
+      const waNota = h('p.tenue-linea.msg-mal', { id: 'cobro-wa-nota', role: 'status', hidden: true }, '«Enviar por WhatsApp» no está disponible: Hacienda no aceptó este comprobante.');
+      const btnWhats = h('button.btn.wa-caja', { type: 'button', 'aria-describedby': 'cobro-wa-nota', onclick: () => enviarPorWhatsappDeCaja(comp, { titulo: (TIPOS_DOC[comp.tipo_doc] || 'Comprobante') + (numeroDoc(comp.consecutivo) ? ' N.° ' + numeroDoc(comp.consecutivo) : '') }) }, 'Enviar por WhatsApp');
+      const pintarWhats = (estado) => { const rechazado = estado === 'rechazado'; btnWhats.disabled = rechazado; waNota.hidden = !rechazado; };
       // Los textos salen de describirCobro (describirEstado de util.js más el caso «aceptado con aviso»): nunca dicen que algo "ya está" si la base no lo sabe
       const pintarEstado = (c) => {
         const d = describirCobro(c.estado, c.mensaje);
@@ -1893,22 +1966,29 @@ export default {
         chip.className = 'chip ' + (d.clase === 'ok' ? 'ok' : d.clase === 'mal' ? 'mal' : 'espera');
         msgEstado.className = 'tenue-linea' + (d.clase === 'mal' ? ' msg-mal' : '');
         msgEstado.textContent = d.texto;
+        // 13 dic 2026: el estado de Hacienda solo se muestra si hay algo que hacer (rechazo, error o aceptado con aviso); si todo va normal no se dice nada
+        const importante = d.clase === 'mal' || /con aviso/i.test(d.chip);
+        chip.hidden = msgEstado.hidden = estadoBox.hidden = !importante;
+        pintarWhats(d.estado);
       };
       pintarEstado(comp);
       // Consulta el estado cada 4 segundos hasta que Hacienda responda o se cierre esta ventana
       let dejarDeVigilar = () => {};
       const vigilar = () => { dejarDeVigilar = api.vigilarComprobante(compId, (e) => { if (abierto && vivo) pintarEstado({ estado: e.estado, mensaje: e.mensaje }); }, { cada: 4000, max: 240000 }); };
       async function imprimir(fmt) {
-        impEstado.className = 'tenue-linea'; impEstado.textContent = 'Enviando a la impresora…';
+        impEstado.className = 'tenue-linea';
+        // con la impresión automática el tiquete sale solo y no se comenta; si la cajera tocó «Imprimir» a mano, sí se le dice que está en camino
+        if (aj.auto) { impEstado.textContent = ''; impEstado.hidden = true; } else { impEstado.textContent = 'Enviando a la impresora…'; impEstado.hidden = false; }
         try {
           await (await imp()).imprimirComprobante(compId, { formato: fmt, copias: aj.copias });
           // La página solo sabe que abrió la impresión: no puede saber si la persona la canceló o si salió el papel
-          impEstado.textContent = fmt === 'carta'
-            ? 'Se abrió la impresión en hoja carta o PDF (' + aj.copias + (aj.copias === 1 ? ' copia' : ' copias') + '). Si no salió, toque el botón otra vez.'
-            : 'Se abrió la impresión del tiquete (' + aj.copias + (aj.copias === 1 ? ' copia' : ' copias') + '). Si no salió, toque «Imprimir otra vez».';
+          btnReintento.hidden = true;
+          // 13 dic 2026: la impresión normal no se comenta (la cajera ve salir el tiquete); solo se avisa cuando falla o está apagada
+          if (aj.auto) { impEstado.textContent = ''; impEstado.hidden = true; } else { impEstado.textContent = 'Se abrió la impresión. Si no salió, toque el botón otra vez.'; }
         } catch (e) {
-          impEstado.className = 'tenue-linea msg-mal';
-          impEstado.textContent = 'No se pudo imprimir: ' + textoDeError(e) + ' Toque el botón de imprimir otra vez; si sigue igual, avise a un administrador (Administración, Configuración).';
+          impEstado.className = 'tenue-linea msg-mal'; impEstado.hidden = false;
+          impEstado.textContent = 'No se pudo imprimir: ' + textoDeError(e) + ' Toque «Imprimir otra vez»; si sigue igual, avise a un administrador (Administración, Configuración).';
+          btnReintento.hidden = false; // el único caso en que aparece un botón de imprimir en la pantalla de éxito con impresión automática
         }
       }
       // Pagos, efectivo recibido y vuelto: salen de lo que guardó el servidor
@@ -1916,30 +1996,32 @@ export default {
       const recibido = pagos.filter((p) => p.medio === 'efectivo' && p.recibido != null).reduce((t, p) => t + Number(p.recibido), 0);
       const vuelto = comp.vuelto != null && Number.isFinite(Number(comp.vuelto)) ? Number(comp.vuelto) : vueltoLocal;
       const pagosEl = pagos.length ? h('div.exito-pagos', { 'aria-label': 'Cómo pagó el cliente', role: 'group' },
-        pagos.map((p) => h('div.ex-fila', h('span', MEDIOS[p.medio] || p.medio), h('b', money(p.monto)))),
-        recibido > 0 ? h('div.ex-fila.recibido', h('span', 'Efectivo que entregó el cliente'), h('b', money(recibido))) : null) : null;
+        (() => { const col = alinearColones([...pagos.map((p) => money(p.monto)), ...(recibido > 0 ? [money(recibido)] : [])]); return [
+          ...pagos.map((p, i) => h('div.ex-fila', h('span', MEDIOS[p.medio] || p.medio), h('b', col[i]))),
+          recibido > 0 ? h('div.ex-fila.recibido', h('span', 'Efectivo que entregó el cliente'), h('b', col[pagos.length])) : null]; })()) : null;
       let cerrarM;
       const fmtPrincipal = aj.formato === 'carta' ? 'carta' : 'tiquete';
       const nombrePrincipal = fmtPrincipal === 'carta' ? 'hoja carta o PDF' : 'en rollo de ' + aj.papel + ' mm';
-      const btnNueva = h('button.btn' + (aj.auto ? '.primario.grande' : '.grande'), { type: 'button', onclick: () => { cerrarM(); nuevaCuenta(); } }, 'Siguiente cliente');
-      const btnImprimir = h('button.btn' + (aj.auto ? '' : '.primario.grande'), { type: 'button', onclick: () => imprimir(fmtPrincipal) }, aj.auto ? 'Imprimir otra vez' : 'Imprimir ' + nombrePrincipal);
-      const btnOtroFormato = h('button.btn', { type: 'button', onclick: () => imprimir(fmtPrincipal === 'carta' ? 'tiquete' : 'carta') }, fmtPrincipal === 'carta' ? 'Imprimir en rollo de ' + aj.papel + ' mm' : 'Imprimir hoja carta o PDF');
+      // Decisión de Emil (4 dic 2026): la pantalla de éxito queda con un solo botón, «Cerrar» (cierra y deja lista la cuenta siguiente). Ya no están «Imprimir hoja carta o PDF», «Listo, cerrar» ni «Me equivoqué: anular»
+      // (anular sigue en su pantalla de Anular). Dos excepciones para no dejar sin salida: con la impresión automática apagada sigue «Imprimir» (si no, el comprobante no se puede entregar) y, si la impresión falla, aparece «Imprimir otra vez».
+      const btnNueva = h('button.btn.primario.grande', { type: 'button', onclick: () => { cerrarM(); nuevaCuenta(); } }, 'Cerrar');
+      const btnImprimir = h('button.btn.primario.grande', { type: 'button', onclick: () => imprimir(fmtPrincipal) }, 'Imprimir ' + nombrePrincipal);
+      const btnReintento = h('button.btn', { type: 'button', hidden: true, onclick: () => imprimir(fmtPrincipal) }, 'Imprimir otra vez');
       const contenido = h('div.exito',
         h('div.gran', '✓ Cobro registrado'),
         aviso ? h('div.error-caja', aviso) : null,
         h('div', h('div', (TIPOS_DOC[comp.tipo_doc] || 'Comprobante') + (numeroDoc(comp.consecutivo) ? ' N.° ' + numeroDoc(comp.consecutivo) : '')), h('div.gran', money(comp.total))),
         pagosEl,
         vuelto > 0 ? h('div.vuelto-caja', h('div', 'Entregue de vuelto'), h('div.monto', money(vuelto))) : h('p.tenue-linea', 'Sin vuelto.'),
-        h('div.estado-caja', chip), msgEstado, impEstado,
+        estadoBox, msgEstado, impEstado,
         h('div.botones',
-          // Si la impresión automática está apagada (su valor de fábrica en el celular), lo primero es entregar el comprobante: «Imprimir» va primero y destacado, y «Siguiente cliente» pasa a segundo
-          ...(aj.auto ? [btnNueva, btnImprimir] : [btnImprimir, btnNueva]), ...(app.admin ? [btnOtroFormato] : []), // la cajera solo imprime tiquete; la factura carta es del administrador
-          h('button.btn.suave', { type: 'button', onclick: () => cerrarM() }, 'Listo, cerrar'),
-          h('button.btn.peligro', { type: 'button', onclick: () => { cerrarM(); app.ir('anular', comp.id ? { comprobante: String(comp.id) } : null); } }, 'Me equivoqué: anular esta factura')));
+          // Si la impresión automática está apagada (su valor de fábrica en el celular), lo primero es entregar el comprobante: «Imprimir» va primero y destacado, y «Cerrar» pasa a segundo
+          ...(aj.auto ? [btnNueva, btnReintento, btnWhats] : [btnImprimir, btnNueva, btnWhats])),
+        waNota);
       const mo = modal({ titulo: 'Cobro listo', contenido, ancho: 520, alCerrar: () => { abierto = false; dejarDeVigilar(); if (vivo && buscador && fino()) buscador.inp.focus(); } });
       cerrarM = mo.cerrar;
       if (aj.auto) imprimir(fmtPrincipal);
-      else impEstado.textContent = 'No se imprimió sola (la impresión automática está apagada en Administración, Configuración). Toque «Imprimir ' + nombrePrincipal + '» y ' + (fmtPrincipal === 'carta' ? 'entréguela' : 'entréguelo') + ' al cliente.';
+      else { impEstado.hidden = false; impEstado.textContent = 'No se imprimió sola (la impresión automática está apagada en Administración, Configuración). Toque «Imprimir ' + nombrePrincipal + '» y ' + (fmtPrincipal === 'carta' ? 'entréguela' : 'entréguelo') + ' al cliente.'; }
       vigilar();
     }
 

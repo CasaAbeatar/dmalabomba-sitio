@@ -10,6 +10,8 @@ import { crearShell } from './shell.js';
 import { pantallaHoy } from './ui_hoy.js';
 import { leerVerComo, olvidarVerComo, cintillaVerComo } from './ver_como.js';
 import { iniciarBuscadoresBorrar } from './buscador_borrar.js';
+import { cargarBanderaSinpe, sinpeActivo } from './api_sinpe.js';
+import { avisoBateria } from './bateria_sinpe.js';
 iniciarBuscadoresBorrar();
 
 const raiz = document.getElementById('app');
@@ -119,7 +121,7 @@ function crearCampoPin({ alCompletar, boton = null }) {
 // Un usuario o un PIN que no coinciden se dicen con palabras claras (sin revelar cuál de los dos falló). cambiarEmpresa = false en la ventana «Su sesión venció», donde la empresa y el usuario no se cambian.
 function textoErrorAcceso(e, { cambiarEmpresa = true } = {}) {
   if (e && (e.motivo === 'empresa_desconocida' || e.motivo === 'empresa_no_habilitada')) return conPunto(e.message);
-  if (e && e.motivo === 'sin_acceso_empresa') return 'Ese usuario no tiene acceso a esta empresa.' + (cambiarEmpresa ? ' Si trabaja en otro negocio, toque «Cambiar de empresa».' : ' Avise a la persona encargada.');
+  if (e && e.motivo === 'sin_acceso_empresa') return 'Ese usuario no tiene acceso a esta empresa.' + (cambiarEmpresa ? ' Si trabaja en otro negocio, toque «Cambiar de empresa».' : ' Avise a un administrador.');
   if (e && e.estado === 401) {
     return cambiarEmpresa
       ? 'Usuario o clave incorrecta. Intente de nuevo.' // corto a propósito: de una sola línea para que la pantalla de entrada quepa sin deslizar
@@ -520,7 +522,13 @@ document.addEventListener('app:alertas', () => actualizarAlertas(true));
 document.addEventListener('app:cambio', () => actualizarAlertas());
 
 /* ---------- Sin conexión y sesión vencida ---------- */
-function mostrarRed(sin) { if (redEl) { redEl.hidden = !sin; sincronizarAlturas(); } }
+function mostrarRed(sin) {
+  if (!redEl) return;
+  const volvio = !sin && !redEl.hidden; // el aviso estaba puesto y ahora se quita: la conexión volvió
+  redEl.hidden = !sin;
+  sincronizarAlturas();
+  if (volvio) toast('Conexión recuperada.');
+}
 document.addEventListener('app:red', (e) => mostrarRed(!e.detail.ok));
 window.addEventListener('offline', () => mostrarRed(true));
 window.addEventListener('online', async () => {
@@ -538,8 +546,8 @@ function abrirAyudaSinRed() {
       h('p.ayuda-red-intro', 'Deje esta pantalla abierta. Cuando la conexión vuelva, el aviso ámbar se quita; si tarda, toque «Revisar ahora».'),
       bloque('Qué hacer', [
         'Si el local tiene un segundo internet (los datos de un celular o el otro router), conecte la caja a ese y toque «Revisar ahora».',
-        'Si no hay ninguna forma de conectarse, llame a la persona encargada. Solo ella usa el talonario de comprobantes provisionales, si el local lo tiene. No entregue notas escritas a mano: no son comprobantes.',
-        'Cuando vuelva la conexión, la persona encargada emite el comprobante electrónico de cada provisional (el plazo es de 2 días hábiles).',
+        'Si no hay ninguna forma de conectarse, llame a un administrador. Solo un administrador usa el talonario de comprobantes provisionales, si el local lo tiene. No entregue notas escritas a mano: no son comprobantes.',
+        'Cuando vuelva la conexión, un administrador emite el comprobante electrónico de cada provisional (el plazo es de 2 días hábiles).',
       ]),
       bloque('Qué NO hacer', [
         'No cobre otra vez una cuenta si no está segura de que no se cobró. Un cobro que iba en camino puede haberse hecho aunque la pantalla no lo muestre.',
@@ -827,7 +835,7 @@ function armarApp(reciente = false) {
       h('span.sin-red-txt', h('strong', 'Sin conexión a internet. '), h('span.sin-red-mas', 'Cuando vuelva la conexión este aviso se quita solo. Lo último que hizo podría no haberse guardado: revíselo antes de repetirlo. '), 'Si un cobro quedó en duda, no lo repita: primero revise si ya se cobró.'),
       h('div.sin-red-btns',
         h('button.btn.chico', { type: 'button', onclick: abrirAyudaSinRed }, 'Qué hacer y qué no hacer'),
-        h('button.btn.chico', { type: 'button', onclick: (e) => conBoton(e.currentTarget, async () => { await app.refrescar(); mostrarRed(false); toast('Conexión recuperada.'); }) }, 'Revisar ahora'))));
+        h('button.btn.chico', { type: 'button', onclick: (e) => conBoton(e.currentTarget, async () => { await app.refrescar(); mostrarRed(false); }) }, 'Revisar ahora'))));
   avisosAdmin = app.admin ? crearAvisosAdmin(app, { alCambiar: repintarInsignias }) : null; // la franja de respaldos va justo debajo del aviso rojo de Hacienda
   menuEl = h('div.cab-usuario',
     h('button.btn.cab-menu', { type: 'button', 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-controls': 'cab-panel', onclick: () => abrirMenu(!menuEl.classList.contains('abierto')) }, 'Menú ▾'),
@@ -855,12 +863,25 @@ function armarApp(reciente = false) {
   { const c = cintillaVerComo(app); if (c) document.body.append(c); } // mientras se ve como otro usuario: quién es y «Volver a mi usuario»
   if (window.ResizeObserver) new ResizeObserver(() => sincronizarAlturas()).observe(cab);
   pintarCabecera();
+  arrancarAvisoBateria();
   // Recién entró: al inicio. Si recargó la página, o regresó tras un fallo, se queda en la dirección que tenía.
   mostrar(reciente ? INICIO : destinoDe(location.hash), true);
   programarAlertas(); // después de pintar: no retrasa la carga inicial
   // La contadora, apenas entra, ve primero lo que le toca responder o confirmar (vale para las dos empresas)
   if (reciente && app.admin && String(app.ctx.usuario || '').toLowerCase() === 'adriana') import('./revision_contadora.js').then((m) => m.abrirRevisionContadora(app)).catch((e) => console.error(e));
 }
+// Aviso grande de batería baja del teléfono de SINPE (30 nov 2026): solo la persona de caja, en cualquier pantalla de su sesión; apagado si la bandera de SINPE está apagada
+let bateriaAviso = null;
+function arrancarAvisoBateria() {
+  quitarAvisoBateria();
+  if (app.admin) return;
+  const socId = app.socId, empresa = app.empresa?.codigo || 'soda';
+  Promise.race([cargarBanderaSinpe(), new Promise((ok) => setTimeout(ok, 3000))]).then(() => {
+    if (bateriaAviso || !app.ctx || app.socId !== socId || app.admin || !sinpeActivo()) return;
+    bateriaAviso = avisoBateria({ soc: socId, empresa });
+  }).catch(() => {});
+}
+function quitarAvisoBateria() { bateriaAviso?.destruir(); bateriaAviso = null; }
 function irAAnular() {
   // Si ya está en «Anular y reimprimir», basta con llevar el cursor al buscador y no se pierde lo que se ve
   const b = app.moduloActual?.id === 'anular' ? document.getElementById('anular-buscar') : null;
@@ -877,6 +898,7 @@ async function cerrarSesion() {
   cerrando = true;
   try {
     clearInterval(alTimer); alSeq++;
+    quitarAvisoBateria();
     try { limpieza?.(); } catch { /* nada */ }
     limpieza = null;
     await cerrarVentanas();
@@ -939,7 +961,7 @@ async function arrancar(reciente = false) {
     if (esSesionVencida(e) || esSinAcceso(e)) {
       olvidarPinDeEntrada();
       await salir().catch(() => {});
-      return pantallaLogin(esSinAcceso(e) && !esSesionVencida(e) ? 'Su usuario ya no tiene acceso al facturador. Hable con la persona encargada.' : 'Su sesión ya no está abierta. Entre de nuevo.');
+      return pantallaLogin(esSinAcceso(e) && !esSesionVencida(e) ? 'Su usuario ya no tiene acceso al facturador. Hable con un administrador.' : 'Su sesión ya no está abierta. Entre de nuevo.');
     }
     // Falla momentánea de red o del servicio: no se cierra la sesión, se ofrece reintentar
     raiz.replaceChildren(h('div.pantalla-centro', h('div.login.tarjeta.col',

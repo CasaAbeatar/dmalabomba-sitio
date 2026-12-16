@@ -23,7 +23,7 @@
 .cuentas-pista{display:none!important;font-size:.86rem;font-weight:600;color:var(--tinta2);padding:0 44px .1rem .25rem;white-space:normal;overflow-wrap:anywhere}
 .cuenta-btn{flex:0 0 auto;min-width:158px;max-width:230px;min-height:60px;padding:.45rem .8rem;text-align:left;border:1px solid var(--borde-control,#8f8672);border-left:4px solid var(--borde-control,#8f8672);border-radius:var(--r);background:var(--papel);cursor:pointer;display:flex;flex-direction:column;gap:.1rem}
 .cuenta-btn:hover{border-color:var(--tinta)}
-.cuenta-btn[aria-pressed=true]{border-color:var(--tinta);border-left-color:var(--ambar);background:#fff;box-shadow:0 0 0 1px var(--tinta) inset}
+.cuenta-btn[aria-pressed=true]{border-color:var(--verde);border-left-color:var(--ambar);background:var(--verde-suave);box-shadow:0 0 0 1px var(--verde) inset}
 .cuenta-btn .c-tipo{font-size:.76rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--tinta2)}
 .cuenta-btn .c-ref{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cuenta-btn .c-tot{font-variant-numeric:tabular-nums;font-size:.92rem;color:var(--tinta2)}
@@ -232,10 +232,12 @@
 .cobro-doc{border:1px solid var(--linea);border-radius:12px;padding:.8rem 1rem;display:flex;gap:.8rem;justify-content:space-between;align-items:center;flex-wrap:wrap;background:#fffdf9}
 .cobro-doc .doc{font-weight:700}
 .cobro-doc .cli{color:var(--tinta2);font-size:.92rem;overflow-wrap:anywhere}
-.medios{display:flex;flex-direction:column;gap:.6rem}
-.medio-btn{width:100%;min-height:64px;padding:.5rem 1rem;border:2px solid var(--borde-control,#8f8672);border-radius:var(--r);background:#fff;font:inherit;font-size:1.15rem;font-weight:700;cursor:pointer;box-shadow:0 1px 0 rgba(0,0,0,.12)}
-.medio-btn:hover{border-color:var(--tinta)}
-.medio-btn[aria-pressed=true]{background:var(--tinta);border-color:var(--tinta);color:#fff}
+.medios{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem}
+.medio-btn{width:100%;min-height:64px;padding:.5rem .4rem;border:2px solid var(--borde-control,#8f8672);border-radius:var(--r);background:#fff;font:inherit;font-size:1.15rem;font-weight:700;cursor:pointer;box-shadow:0 1px 0 rgba(0,0,0,.12)}
+.medio-btn:hover{border-color:var(--tinta2)}
+@media(max-width:360px){.medio-btn{font-size:1rem;padding-inline:.25rem}}
+.medio-btn[aria-pressed=true]{background:var(--verde-suave);border-color:var(--verde);color:var(--verde);box-shadow:0 0 0 1px var(--verde) inset}
+.medio-btn[aria-pressed=true]::before{content:'✓ ';content:'✓ ' / ''}/* revisión 1-dic: la selección no depende solo del color */
 .rapidos{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem}
 .rapidos .btn{min-height:52px}
 .pago-item{display:flex;justify-content:space-between;align-items:center;gap:.6rem;padding:.6rem .8rem;border:1px solid var(--linea);border-radius:var(--r);background:#fff}
@@ -370,9 +372,10 @@
 .cobro-fijo .cobro-total .monto{font-size:1.9rem;line-height:1.1}
 .cobro-fijo .cobro-resumen{padding:.4rem .8rem;min-height:48px}
 .cobro-fijo .cobro-resumen .grande{font-size:1.35rem}
-.cobro-doc-linea{font-size:.9rem;font-weight:600;color:var(--tinta2);overflow-wrap:anywhere;line-height:1.3}
+.cobro-fijo .cobro-doc-linea{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.9rem;font-weight:600;color:var(--tinta2)}/* revisión 1-dic: el recuadro «Documento» se desplaza con el cuerpo; esta línea fija deja ver siempre si sale factura o tiquete */
+.modal:has(.cobro-pie,.exito) .modal-tit .cerrar{display:none}/* racionaliza 1-dic: «Volver» del pie hace lo mismo */
 .modal-cuerpo:has(.cobro-fijo){scroll-padding-top:9.5rem}
-@media(max-height:560px){.cobro-fijo{position:static;margin-top:0;border-bottom:0;padding:0}.modal-cuerpo:has(.cobro-fijo){scroll-padding-top:0}}
+@media(max-height:600px){.cobro-fijo{position:static;margin-top:0;border-bottom:0;padding:0}.modal-cuerpo:has(.cobro-fijo){scroll-padding-top:0}}
 
 .cuentas-extras{display:flex;gap:.5rem;flex-wrap:wrap;justify-content:flex-end;margin-top:-.3rem}
 .cuentas-extras .btn{min-height:48px}
@@ -586,9 +589,9 @@
 /* Diseño aprobado: línea negra fina sobre neto e IVA, «Cobrar» en negro y «Anular esta cuenta» como enlace */
 .cuenta-pie{border-top:0;padding-top:.2rem}
 .desglose{border-top:1.5px solid var(--tinta);padding-top:.35rem}
-.pie-cobro .btn-cobrar-aside{background:var(--tinta);border-color:var(--tinta);color:#fff;min-height:46px}
-.pie-cobro .btn-cobrar-aside:hover{background:#000;border-color:#000}
-.pie-cobro .btn-cobrar-aside[disabled]{background:var(--tinta);border-color:var(--tinta);opacity:.35}
+.pie-cobro .btn-cobrar-aside{background:var(--rojo);border-color:var(--rojo);color:#fff;min-height:46px}/* revisión 1-dic: «Cobrar» en el rojo de la empresa (sin negro pesado), igual que en el celular */
+.pie-cobro .btn-cobrar-aside:hover{background:var(--rojo-osc);border-color:var(--rojo-osc)}
+.pie-cobro .btn-cobrar-aside[disabled]{background:#ece6d9;border-color:var(--linea2);color:var(--tinta2)}
 .acciones-cuenta .btn.peligro{background:none;border:0;min-height:48px;color:var(--tinta2);text-decoration:underline;font-weight:500;font-size:.9rem}
 .acciones-cuenta .btn.peligro:hover{color:var(--rojo)}
 .pie-cobro .btn-cobrar-aside[disabled]{opacity:1;cursor:default}
@@ -716,3 +719,51 @@ body.fx-caja .sin-red-in{max-width:2200px}
 .cobro-editar label{display:grid;gap:.25rem;font-size:.95rem}
 .cobro-editar input{min-height:2.8rem;font-size:1.05rem;width:100%}
 .cobro-editar .fila{display:flex;gap:.5rem;flex-wrap:wrap}
+
+/* Celulares muy angostos: «Entradas y salidas» y «Cuenta nueva» caben en un solo renglón cada uno */
+@media(max-width:380px){.btn.btn-efectivo,.btn.btn-cuenta-nueva{font-size:.86rem;padding-inline:.35rem;white-space:nowrap}}
+
+/* Revisión independiente 1-dic 2026 */
+.btn.btn-efectivo{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;line-height:1.1}
+.btn-efectivo-sub{font-size:max(.8em,12px);font-weight:500}
+.barra-movil .btn.bm-ver{white-space:nowrap}
+@media(max-width:340px){
+  .lineas-cab{display:none}
+  .lineas-cab,.linea{grid-template-columns:minmax(0,1fr) 2.4rem 3.6rem 3.5rem 1.5rem;column-gap:.2rem}
+  .barra-movil .btn{font-size:.95rem;padding-inline:.4rem}
+  .barra-movil{gap:.4rem;padding-inline:.5rem}
+}
+
+/* ---------- Cobro a pantalla completa (4 dic 2026, orden de Emil): ya no es una ventana flotante ---------- */
+.modal-fondo.cobro-fondo{top:0;padding:0;display:block;background:var(--fondo);overflow:hidden}
+.modal.cobro-ventana{max-width:none!important;width:100%;height:100%;max-height:none;border:0;border-radius:0;box-shadow:none;background:var(--fondo)}
+.cobro-ventana .modal-tit{padding:.55rem max(1rem,calc((100% - 1280px)/2));background:var(--fondo);border-bottom:1px solid var(--linea2)}
+.cobro-ventana .modal-tit h2{font-size:1.3rem;line-height:1.15}
+.cobro-ventana .modal-cuerpo{flex:1 1 auto;padding:.8rem max(1rem,calc((100% - 1280px)/2)) 1rem}
+.cobro-ventana .cobro{gap:.8rem}
+.cobro-ventana .cobro-fijo{top:0;margin:0;padding:.6rem 1rem;border:1px solid var(--linea);border-radius:12px;box-shadow:var(--sombra)}
+.cobro-ventana .cobro-fijo .cobro-total .monto{font-size:2.5rem}
+.cobro-ventana .cobro-pie{bottom:0;margin:0;padding:.7rem 1rem;border:1px solid var(--linea);border-radius:12px;box-shadow:var(--sombra)}
+.cobro-ventana .cobro-doc,.cobro-ventana .cobro-act{background:#fff}
+.cobro-cols{display:grid;grid-template-columns:minmax(0,1fr);gap:.8rem}
+.cobro-col-cli,.cobro-col-pago{display:flex;flex-direction:column;gap:.8rem;min-width:0}
+@media(min-width:980px){
+  .cobro-cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1.2rem;align-items:start}
+  .cobro-ventana .modal-cuerpo:has(.cobro-fijo){scroll-padding-top:7rem}
+}
+/* Correo nuevo del cliente, dentro del cobro */
+.correos-elegir{display:flex;flex-direction:column;gap:.2rem}
+.correo-nuevo{margin-top:.6rem;padding-top:.6rem;border-top:1px dashed var(--linea2)}
+.correo-nuevo .cc-ced-fila{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.35rem}
+.correo-nuevo input{flex:1 1 220px;min-width:0;min-height:48px;font-size:1.05rem;padding:.3rem .7rem;border:1px solid var(--borde-control,#8f8672);border-radius:var(--r);background:#fff}
+.correo-nuevo .btn{min-height:48px}
+/* Computadora de caja (1366 x 768 con la barra de Windows): el cliente, la actividad y los correos caben sin bajar */
+.cobro-ventana .cobro-doc{padding:.55rem .9rem;gap:.4rem .8rem}
+.cobro-ventana .cobro-act{padding:.5rem .9rem;gap:.3rem}
+.cobro-ventana .cobro-act small.tenue{font-size:.82rem;line-height:1.25}
+.cobro-ventana .correo-op{min-height:2.25rem}
+.cobro-ventana .correo-nuevo{margin-top:.3rem;padding-top:.4rem}
+.cobro-ventana .correo-nuevo .et{font-size:.9rem}
+.cobro-ventana .correo-nuevo .cc-ced-fila{flex-wrap:nowrap;margin-top:.25rem}
+.cobro-ventana .correo-nuevo input,.cobro-ventana .correo-nuevo .btn{min-height:44px}
+.cobro-ventana .correo-nuevo .btn{flex:0 0 auto}

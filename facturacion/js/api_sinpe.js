@@ -23,4 +23,5 @@ export const sinpe = {
   // Revisa el comprobante escrito o escogido (solo informa: repetido, fecha, empresa). Nunca detiene el cobro.
   revisar: (soc, ref, venta = null) => rpc('fx_sinpe_ref_revisar', { p_soc: soc, p_ref: ref, p_venta: venta }),
   usar: (pago, usado = true, venta = null) => rpc('fx_sinpe_usar', { p_pago: pago, p_usado: usado, p_venta: venta }),
+  bateria: (soc) => rpc('fx_sinpe_bateria', { p_soc: soc }),
 };

@@ -69,7 +69,7 @@ export async function formTrasladoCategoria(ctx, pre = {}) {
       chk.addEventListener('change', () => { if (chk.checked) marcadas.set(f.articulo_id, { f, campo }); else marcadas.delete(f.articulo_id); actualizarResumen(); });
       campo.input.addEventListener('input', () => { if (campo.input.value.trim() && !chk.checked) { chk.checked = true; marcadas.set(f.articulo_id, { f, campo }); actualizarResumen(); } });
       return h('div.inv-mc-fila' + (previo ? '.marcada' : ''),
-        h('label.inv-mc-nombre', chk, h('span', h('strong', f.articulo), h('small.tenue', ' Hay ' + cantTxt(hay, f.unidad) + (f.proximo_vencimiento ? ' · vence ' + dma(f.proximo_vencimiento) : '')))),
+        h('label.inv-mc-nombre', chk, h('span', h('strong', f.articulo), h('small.tenue', ' Hay ' + cantTxt(hay, f.unidad) + (f.proximo_vencimiento ? ' · fecha de salida ' + dma(f.proximo_vencimiento) : '')))),
         h('div.inv-mc-cant', campo.el, todo));
     }));
     actualizarResumen();

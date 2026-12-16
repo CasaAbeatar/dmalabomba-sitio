@@ -51,17 +51,21 @@ export function ymdCR(x) {
 export const diaTxt = (x) => { const d = ymdCR(x); return d ? fmtDia.format(new Date(d + 'T12:00:00Z')) : ''; };
 export const diaLargo = (x) => { const d = ymdCR(x); if (!d) return ''; const t = fmtDiaLargo.format(new Date(d + 'T12:00:00Z')); return t.charAt(0).toUpperCase() + t.slice(1); };
 export const dma = (x) => { const d = ymdCR(x); return d ? d.split('-').reverse().join('/') : ''; };
-// Días para vencer en palabras. Un lote vence al TERMINAR el día de vence_en: «Vence hoy» todavía se puede usar hoy.
+// Plazo de salida en palabras. La fecha (vence_en) es un plazo que fija la empresa para sacar el lote, no un daño del producto.
+// El plazo se cumple al TERMINAR el día de vence_en: «Último día del plazo: hoy» todavía se puede usar hoy. (Los nombres de campos y columnas no cambian.)
 export function venceTxt(dias, venceEn) {
-  if (venceEn == null && dias == null) return 'No vence';
+  if (venceEn == null && dias == null) return 'Sin plazo de salida';
   const d = Number(dias);
-  if (!Number.isFinite(d)) return 'Vence el ' + dma(venceEn);
-  if (d < -1) return `Venció hace ${num(-d, 0)} días`;
-  if (d === -1) return 'Venció ayer';
-  if (d === 0) return 'Vence hoy (último día)';
-  if (d === 1) return 'Vence mañana';
-  return `Vence en ${num(d, 0)} días`;
+  if (!Number.isFinite(d)) return 'Plazo hasta el ' + dma(venceEn);
+  if (d < -1) return `Plazo cumplido hace ${num(-d, 0)} días`;
+  if (d === -1) return 'Plazo cumplido ayer';
+  if (d === 0) return 'Último día del plazo: hoy';
+  if (d === 1) return 'El plazo termina mañana';
+  return `El plazo termina en ${num(d, 0)} días`;
 }
+// Nombre que lee la persona de un tipo de movimiento. El código interno (salida_vencimiento, reversa_vencida) no cambia; solo el texto.
+const TIPO_MOV_VISIBLE = { salida_vencimiento: 'Salida automática por plazo', reversa_vencida: 'Baja por reversa a un lote con el plazo cumplido' };
+export const tipoMovTxt = (codigo, nombre) => TIPO_MOV_VISIBLE[codigo] || nombre || codigo || '';
 export const claseVence = (dias, aviso = 2) => (dias == null ? '' : dias < 0 ? 'mal' : dias <= aviso ? 'espera' : '');
 // Número corto del consecutivo de una factura: los últimos 10 dígitos sin ceros a la izquierda
 export const numFactura = (c) => { const n = parseInt(String(c || '').slice(-10), 10); return Number.isFinite(n) ? String(n) : String(c || ''); };

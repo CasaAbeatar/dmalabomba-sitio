@@ -67,7 +67,7 @@ export const anuncios = {
     if (r.max_bytes && archivo.size > r.max_bytes) throw new Error('El archivo es más pesado de lo permitido (25 MB).');
     let res;
     try { res = await sb.storage.from(r.bucket || BUCKET).upload(ruta, archivo, { contentType: r.tipo || archivo.type, upsert: false }); } catch { throw new Error('No hay conexión con internet. Revise la conexión e intente de nuevo.'); }
-    if (res?.error) throw new Error('No se pudo subir el archivo. Intente de nuevo; si sigue igual, avise a la persona encargada.');
+    if (res?.error) throw new Error('No se pudo subir el archivo. Intente de nuevo; si sigue igual, avise a un administrador.');
     return ruta;
   },
 };

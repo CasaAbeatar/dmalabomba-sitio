@@ -41,7 +41,7 @@ export function casilla(alCambiar, etiquetaAria) {
 
 // Mensajes de error para la pantalla: se muestra el texto cuando lo escribió el sistema en español («Ya existe un cliente con esa identificación»);
 // si es un texto técnico (inglés de la base, «Failed to fetch», un código) se muestra una frase que dice qué hacer.
-export const MENSAJE_GENERAL = 'Algo no salió bien. Intente de nuevo; si sigue igual, avise a la persona encargada.';
+export const MENSAJE_GENERAL = 'Algo no salió bien. Intente de nuevo; si sigue igual, avise a un administrador.';
 const TEXTO_TECNICO = /permission denied|invalid input|duplicate key|violates|syntax error|could not|does not exist|null value|relation "|column "|function public|TypeError|ReferenceError|Failed to fetch|NetworkError|Load failed|\bundefined\b|\bJWT\b|PGRST|\[object|Unexpected token|is not a function|Cannot read|Error desconocido/i;
 export function mensajeSeguro(e, porDefecto = MENSAJE_GENERAL) {
   const m = String((e && e.message) ?? e ?? '').trim();

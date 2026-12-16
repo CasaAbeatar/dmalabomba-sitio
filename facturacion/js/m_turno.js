@@ -162,8 +162,7 @@ function bloqueVentas(d, { alVer, nota } = {}) {
     textoOtrosTurnos(d),
     nota || null,
     d.preciosCambiados > 0 ? h('p.precios-cambiados', textoPreciosCambiados(d)) : null,
-    d.tarifasDistintas > 0 ? h('p.precios-cambiados', textoTarifasDistintas(d)) : null,
-    h('p.tenue-linea', 'Solo el efectivo se cuenta a mano. Tarjeta, SINPE Móvil y transferencia los suma el sistema con cada cobro.'));
+    d.tarifasDistintas > 0 ? h('p.precios-cambiados', textoTarifasDistintas(d)) : null);
 }
 
 // Resumen para la pantalla
@@ -343,7 +342,6 @@ export default {
       if (!vivo) return;
       soltarZona();
       contenedor.replaceChildren(
-        h('p.tenue.mt-intro', nombreLocal(soc) + '. Un turno no es el día: empieza cuando se abre la caja y termina cuando se cierra, aunque cruce la medianoche.'),
         final ? seccionFinal() : (turnoVisto && est ? seccionActual() : seccionSinTurno()),
         seccionInformes(),
         seccionHistorial());
@@ -376,7 +374,7 @@ export default {
       });
       return h('section.col',
         h('h2', 'La caja está cerrada'),
-        h('p.tenue', 'No hay un turno abierto en ' + nombreLocal(soc) + '. Para vender hay que abrir la caja: escriba el efectivo con que empieza.'),
+        h('p.tenue', 'Para vender, escriba el efectivo con que empieza y ábrala.'),
         form.el);
     }
 
@@ -420,7 +418,7 @@ export default {
         catch (e) {
           errorCierre(esTransitorio(e)
             ? 'No hay conexión para revisar la caja. No se cerró nada. Revise internet y toque «Cerrar caja» otra vez.'
-            : conPunto(textoError(e, 'No se pudo revisar la caja. No se cerró nada. Intente de nuevo; si sigue igual, avise a la persona encargada.')));
+            : conPunto(textoError(e, 'No se pudo revisar la caja. No se cerró nada. Intente de nuevo; si sigue igual, avise a un administrador.')));
         } finally { ocupadoCierre(false); }
       });
       const avisoAbiertas = abiertas.length ? h('div.aviso-abiertas',
@@ -467,10 +465,10 @@ export default {
           calcSlot,
           h('div.mt-efectivo',
             h('h4', 'Dinero que entra o sale de la caja'),
-            h('p.tenue-linea', 'Anote aquí el dinero que entra o sale y no es una venta ni un vuelto: sencillo, pago a un proveedor, compra de hielo. Si se devuelve dinero por una nota de crédito, no lo anote aquí: el sistema ya lo descuenta.'),
+            h('p.tenue-linea', 'Para dinero que no es venta ni vuelto: sencillo, pago a un proveedor, compra de hielo. Las devoluciones con nota de crédito no se anotan aquí.'),
             zona.el),
           h('div.contado-caja',
-            h('label.etq', 'Efectivo que hay en la caja ahora (₡)', h('small', 'Cuente los billetes y monedas y escriba el total.'), inp),
+            h('label.etq', 'Efectivo que hay en la caja ahora (₡)', inp),
             difBox)),
         h('label.etq', 'Notas del cierre (opcional)', txtNotas, contador),
         err,
@@ -500,7 +498,7 @@ export default {
       const mismo = cents(guardado) === cents(contado);
       if (propio && mismo && t.cerrado_por && t.cerrado_por === app.usuario) return null; // su cierre sí salió; solo no llegó la respuesta
       return 'Esta caja ya estaba cerrada' + (t.cerrado_por ? ': la cerró ' + t.cerrado_por : '') + ' el ' + fechaHora(t.cerrado_en) + ' con ' + money(guardado) + ' contados.'
-        + (mismo ? '' : ' Usted había escrito ' + money(contado) + ' y eso no cambió el cierre guardado. Si el conteo guardado no es el correcto, avise a la persona encargada.');
+        + (mismo ? '' : ' Usted había escrito ' + money(contado) + ' y eso no cambió el cierre guardado. Si el conteo guardado no es el correcto, avise a un administrador.');
     }
     async function terminarCierre(res, aviso) {
       final = res; finalAviso = aviso || null; mensajeCierre = '';
@@ -635,7 +633,7 @@ export default {
             ? 'No hay conexión y no se pudo comprobar si la caja quedó cerrada. No se pierde nada. Cuando vuelva internet toque «Cerrar caja» otra vez: si ya estaba cerrada, el sistema se lo dirá.'
             : esTransitorio(e)
               ? 'No se pudo cerrar la caja por la conexión. La caja sigue abierta. Revise internet y toque «Cerrar caja» otra vez.'
-              : conPunto('No se pudo cerrar la caja. ' + textoError(e, 'Intente de nuevo; si sigue igual, avise a la persona encargada.')) + ' La caja sigue abierta.');
+              : conPunto('No se pudo cerrar la caja. ' + textoError(e, 'Intente de nuevo; si sigue igual, avise a un administrador.')) + ' La caja sigue abierta.');
           return;
         }
         await terminarCierre(res, null);

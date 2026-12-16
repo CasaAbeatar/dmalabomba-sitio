@@ -32,10 +32,10 @@ const QUE_HACER = [
   [/identificaci[oó]n del receptor|c[eé]dula/i, 'La cédula o el nombre del cliente no coinciden con lo que Hacienda tiene. Toque «Corregir los datos del cliente»: allí puede consultar la cédula en Hacienda y traer el nombre y la actividad correctos.'],
   [/actividad econ[oó]mica/i, 'La actividad económica del cliente no está registrada en Hacienda. Toque «Corregir los datos del cliente» y elija la actividad que Hacienda tiene para él.'],
   [/ya existe.*consecutiv|consecutiv.*ya existe|^-99$/i, 'Con el número no hay que hacer nada: el documento nuevo sale con un número nuevo, que el sistema pone solo.'],
-  [/provincia, cant[oó]n y distrito|^-37$/i, 'Este aviso es del domicilio de la empresa en Hacienda, no de este documento; lo corrige la persona encargada en el RUT.'],
-  [/firma|llave/i, 'La firma del documento no es de la empresa. Hay que avisar a la persona encargada: con este documento nuevo se repetiría lo mismo.'],
+  [/provincia, cant[oó]n y distrito|^-37$/i, 'Este aviso es del domicilio de la empresa en Hacienda, no de este documento; lo corrige un administrador en el RUT.'],
+  [/firma|llave/i, 'La firma del documento no es de la empresa. Hay que avisar a un administrador: con este documento nuevo se repetiría lo mismo.'],
   [/CAByS|cabys/i, 'Un producto tiene un código CABYS que Hacienda no reconoce. Hay que corregirlo en el catálogo de productos y luego hacer la venta de nuevo en Facturación.'],
-  [/total|suma|no coincide con/i, 'Los montos del documento no cuadran entre sí. Hay que avisar a la persona encargada antes de generarlo otra vez.'],
+  [/total|suma|no coincide con/i, 'Los montos del documento no cuadran entre sí. Hay que avisar a un administrador antes de generarlo otra vez.'],
 ];
 export function queHacer(items) {
   const vistos = new Set(), r = [];

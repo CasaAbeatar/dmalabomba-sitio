@@ -1,0 +1,15 @@
+.wa-factura{display:flex;flex-direction:column;gap:.7rem}
+.wa-factura p{margin:0}
+.wa-tel{width:100%;font-size:1.15rem;padding:.65rem .75rem;margin-top:.3rem;box-sizing:border-box}
+.wa-desde{font-weight:600}
+.wa-previo{font-weight:600}
+.wa-aviso[hidden],.wa-previo[hidden]{display:none}
+.wa-lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.4rem}
+.wa-lista:empty{display:none}
+.wa-lista li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.2rem .8rem;padding:.55rem .7rem;border:1px solid var(--borde,#d8d8d8);border-radius:10px}
+.wa-lista li.wa-mal{border-color:var(--borde-mal)}
+.wa-est{color:var(--tinta2)}
+.wa-lista small{flex:1 1 100%;color:var(--tinta2)}
+.wa-pie{flex-wrap:wrap}
+@media(max-width:480px){.wa-pie{flex-direction:column-reverse}.wa-pie .btn{flex:1 1 100%}}
+.exito .botones .btn.wa-caja{grid-column:1/-1}

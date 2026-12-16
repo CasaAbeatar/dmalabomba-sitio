@@ -1,0 +1,24 @@
+/* Llaves de Hacienda (Administración). Se suma a app.css. */
+.hac{max-width:980px;margin:0 auto;display:flex;flex-direction:column;gap:1rem}
+.hac-cab{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;justify-content:space-between}
+.hac-cab p{margin:0;color:var(--tinta2);flex:1 1 24rem}
+.hac-cuerpo{display:flex;flex-direction:column;gap:1rem}
+.hac-emp-cab{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;justify-content:space-between}
+.hac-emp-cab h2{margin:0;font-size:1.3rem}
+.hac-ambs{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:.8rem;margin:.6rem 0}
+.hac-amb{border:1px solid var(--linea2);border-radius:12px;padding:.8rem .9rem;background:#fff}
+.hac-amb-cab{display:flex;justify-content:space-between;align-items:center;gap:.5rem}
+.hac-amb-t{margin:.4rem 0 .2rem}
+.hac-secs{display:flex;flex-direction:column;gap:.3rem;margin-top:.5rem}
+.hac-sec{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.2rem .8rem;font-size:.92rem}
+.hac-sec-r{color:var(--tinta2)}
+.hac-sec-n{font-size:.82rem;overflow-wrap:anywhere}
+.hac-acc{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;justify-content:space-between;border-top:1px solid var(--linea2);padding-top:.7rem}
+.hac-acc p{margin:.2rem 0 0}
+.hac-btns{display:flex;flex-wrap:wrap;gap:.5rem}
+.hac-bit{margin-top:.7rem}
+.hac-bit ul{margin:.4rem 0 0;padding-left:1.1rem;font-size:.92rem}
+.hac-bit-f{color:var(--tinta2)}
+.hac-codigo{font-size:1.6rem;font-weight:700;letter-spacing:.08em;text-align:center;margin:.6rem 0;overflow-wrap:anywhere}
+.hac-form{display:flex;flex-direction:column;gap:.8rem}
+@media(max-width:700px){.hac-btns .btn{flex:1 1 100%}.hac-sec{flex-direction:column;gap:0}}

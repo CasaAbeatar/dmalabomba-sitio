@@ -21,17 +21,16 @@
 // IMPRIMIR SIN VENTANITA (computadora de la caja): abrir Chrome/Edge con --kiosk-printing e imprimir a la impresora
 // predeterminada. Las instrucciones paso a paso, en lenguaje simple, están en abrirAjustesImpresion().
 //
-// FUTURO, IMPRESIÓN DIRECTA ESC/POS (NO IMPLEMENTADO): el sistema es independiente de la marca de la impresora porque usa la
-// impresión del navegador. Si algún día se quiere imprimir directo a una térmica por WebUSB o Bluetooth, el punto de
-// entrada sería una función como la de abajo, que recibiría el MISMO modelo de documento (ver modeloComprobante) y
-// generaría bytes ESC/POS (init 0x1B 0x40, texto en CP858/CP437 para tildes y ñ, 0x1B 0x61 n alineación, 0x1D 0x56 corte),
-// enviándolos con navigator.usb.requestDevice() + transferOut() o con la API Web Bluetooth (GATT, servicio de la impresora).
-// Para activarlo, imprimirNodos() intentaría primero esa vía si leerAjustes().directo === true y, si falla, caería a la del navegador.
-//   async function imprimirEscPos(modelo, ajustes) { throw new Error('Impresión directa ESC/POS no disponible todavía'); }
+// IMPRESIÓN DIRECTA ESC/POS (kit v3.9 de la PC de caja, 4 dic 2026): el tiquete de rollo se convierte a bytes ESC/POS (escpos.js) y se
+// envía al agente local del kit (http://127.0.0.1:8766/imprimir), que lo escribe en la cola de Windows en modo RAW: el papel sale del largo
+// del contenido, la impresora corta sola y no hay encabezado ni pie de Chrome. La caja de dinero se abre con el mismo canal (imprimir_caja.js).
+// Si el agente no responde (otro aparato, kit sin actualizar), imprimirNodos() cae a la impresión del navegador de siempre.
+// Se apaga por aparato con leerAjustes().directo === false.
 
 import { api } from './api.js';
 import { tarifaDeLinea } from './iva.js';
 import { textoDireccion as direccionCliente, unirDireccion } from './direccion_cliente.js';
+import { imprimirNodosDirecto, abrirCaja as abrirCajaAgente } from './escpos.js';
 import { h, esc, money, num, r2, modal, toast, conBoton, textoDeError, fechaCorta, horaCorta, nombrePropio, TIPOS_ID, TIPOS_SERVICIO, MEDIOS } from './util.js';
 
 /* ------------------------------------------------------------------ constantes */
@@ -67,7 +66,7 @@ const PROVINCIAS = { 1: 'San José', 2: 'Alajuela', 3: 'Cartago', 4: 'Heredia', 
 const DISTRITOS_SARAPIQUI = { 1: 'Puerto Viejo', 2: 'La Virgen', 3: 'Horquetas', 4: 'Llanuras del Gaspar', 5: 'Cureña' };
 
 const AJUSTES_CLAVE = 'fx_impresion';
-const DEFECTO = { papel: 80, copias: 1, auto: false, formato: 'tiquete', hoja: 'carta', modo: 'auto' };
+const DEFECTO = { papel: 80, copias: 1, auto: false, formato: 'tiquete', hoja: 'carta', modo: 'auto', directo: true };
 // El tiquete se entrega en el mismo acto de la venta (Res. MH-DGT-RES-0027-2024, art. 5). Por eso, mientras el aparato no haya guardado
 // su propia opción, la impresión automática viene encendida en computadora y tableta (pantalla de más de 700 px) y apagada en celular.
 // 6 nov 2026: la impresión automática al cobrar viene encendida solo en computadora (incluida la de Windows con pantalla táctil). En celular y tableta (Android, iPhone, iPad) viene apagada y el tiquete se imprime con el botón.
@@ -99,6 +98,7 @@ export function leerAjustes() {
   a.formato = 'tiquete'; // la impresora es de tiquetes (POS): lo automático siempre sale en tiquete
   a.hoja = a.hoja === 'a4' ? 'a4' : 'carta';
   a.modo = ['auto', 'iframe', 'pagina'].includes(a.modo) ? a.modo : 'auto';
+  a.directo = a.directo !== false; // impresión directa ESC/POS por el agente del kit (si no hay agente, imprime el navegador)
   a.autoImprimir = a.auto;
   a.formatoAuto = a.formato;
   return a;
@@ -115,7 +115,6 @@ export function guardarAjustes(parcial) {
 
 /* ------------------------------------------------------------------ formato de datos */
 
-const pad = (n) => String(n).padStart(2, '0');
 const partir = (s, n) => String(s || '').match(new RegExp('.{1,' + n + '}', 'g')) || [];
 const soloDig = (s) => String(s ?? '').replace(/\D/g, '');
 const MINUS = new Set(['a', 'al', 'de', 'del', 'la', 'las', 'el', 'los', 'y', 'e', 'en', 'con', 'por', 'para']);
@@ -224,11 +223,6 @@ function desgloseTipo(lineas) {
   const nombres = [['mg', 'Mercancías gravadas'], ['me', 'Mercancías exentas'], ['mn', 'Mercancías no sujetas'], ['mx', 'Mercancías exoneradas'], ['sg', 'Servicios gravados'], ['se', 'Servicios exentos'], ['sn', 'Servicios no sujetos'], ['sx', 'Servicios exonerados']];
   return nombres.filter(([k]) => t[k] > 0).map(([k, etq]) => ({ etq, monto: t[k] }));
 }
-// Unidad de medida (Reg. 13 inc. 10). El XML usa la unidad de la línea y, si no trae, «Sp» para servicios y «Unid» para mercancías.
-// En la impresión va en lenguaje llano: «Unidad» o «Servicio» (la comida preparada es servicio según el CABYS 6332; solo las bebidas embotelladas son mercancía),
-// «Kg» tal cual y cualquier otro símbolo como viene. La descripción oficial de la unidad no se imprime (Anexos v4.4, nota 15 no la exige).
-const UNIDAD_LLANA = { Unid: 'Unidad', Sp: 'Servicio', Spe: 'Servicio', Os: 'Servicio' };
-const unidadDeLinea = (l) => { const u = String(l?.unidad ?? '').trim() || (l?.es_servicio ? 'Sp' : 'Unid'); return UNIDAD_LLANA[u] || u; };
 // Código de referencia de una nota o de un reemplazo, con la descripción oficial (Anexos v4.4, nota 9)
 const DESC_REF = { '01': 'Anula documento de referencia', '02': 'Corrige monto', '04': 'Referencia a otro documento', '06': 'Devolución de mercancía', '07': 'Sustituye comprobante electrónico', '13': 'Anula documento de referencia por error material', '14': 'Corrige monto por error material', '15': 'Sustituye comprobante electrónico por error material', '16': 'Sustituye comprobante electrónico rechazado' };
 // Descuento de una línea (columna venta_lineas.descuento, que también viaja en lineas_snapshot). El total de la línea ya viene rebajado; el monto del descuento es la
@@ -288,11 +282,13 @@ function datosCliente(c) {
 
 export function modeloComprobante(c) {
   const lineas = (c.lineas_snapshot || []).slice().sort((a, b) => (a.orden || 0) - (b.orden || 0));
-  const total = Number(c.total) || 0, iva = Number(c.total_iva) || 0;
+  const total = Number(c.total) || 0, ivaOficial = c.total_iva == null ? null : Number(c.total_iva) || 0;
+  const desglose = desgloseIva(lineas, ivaOficial);
+  const iva = ivaOficial ?? r2(desglose.reduce((a, f) => a + f.iva, 0)); // sin IVA oficial en la base, la suma de las filas (antes salía IVA 0,00)
   return {
     clase: 'comprobante', tipo: c.tipo_doc, titulo: TITULOS[c.tipo_doc] || 'COMPROBANTE ELECTRÓNICO',
     soc: datosSoc({ ...(c.sociedad || {}), ambiente: c.ambiente || c.sociedad?.ambiente }), cliente: datosCliente(c.cliente_snapshot),
-    lineas, total, iva, subtotal: r2(total - iva), desglose: desgloseIva(lineas, iva), exonerado: r2(lineas.filter((l) => l.exoneracion).reduce((a, l) => a + partesExoneradas(l).monto, 0)),
+    lineas, total, iva, subtotal: r2(total - iva), desglose, exonerado: r2(lineas.filter((l) => l.exoneracion).reduce((a, l) => a + partesExoneradas(l).monto, 0)),
     pagos: c.pagos_snapshot || [], consecutivo: c.consecutivo || '', clave: c.clave || '', fecha: c.fecha_emision, estado: c.estado,
     sandbox: (c.ambiente || c.sociedad?.ambiente) !== 'produccion', motivo: c.motivo || '',
     original: c.original || null, venta: c.venta || null,
@@ -320,26 +316,23 @@ export function modeloPrefactura(r, soc) {
 /* ------------------------------------------------------------------ logos */
 
 const logos = new Map();
-function logoDataUri(codigo, horizontal = false) {
+// Logo horizontal de la empresa (PNG en data URI), el mismo en tiquete, prefactura y carta (decisión de Emil, 4 dic 2026). Si no carga, no se recuerda el fallo: el siguiente documento lo intenta de nuevo.
+function logoDataUri(codigo) {
   const k = codigo === 'pollos' ? 'pollos' : 'soda';
-  const id = k + (horizontal ? '-h' : '');
-  if (!logos.has(id)) {
-    logos.set(id, (async () => {
+  if (!logos.has(k)) {
+    const p = (async () => {
       try {
-        if (horizontal) {
-          const r = await fetch(new URL(`../img/logo-${k}-horizontal.png`, import.meta.url));
-          if (!r.ok) throw new Error('sin logo');
-          const b = new Uint8Array(await r.arrayBuffer()); let bin = '';
-          for (let i = 0; i < b.length; i += 8192) bin += String.fromCharCode(...b.subarray(i, i + 8192));
-          return 'data:image/png;base64,' + btoa(bin);
-        }
-        const r = await fetch(new URL(`../img/logo-${k}.svg`, import.meta.url));
+        const r = await fetch(new URL(`../img/logo-${k}-horizontal.png`, import.meta.url));
         if (!r.ok) throw new Error('sin logo');
-        return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(await r.text());
+        const b = new Uint8Array(await r.arrayBuffer()); let bin = '';
+        for (let i = 0; i < b.length; i += 8192) bin += String.fromCharCode(...b.subarray(i, i + 8192));
+        return 'data:image/png;base64,' + btoa(bin);
       } catch { return null; }
-    })());
+    })();
+    logos.set(k, p);
+    p.then((v) => { if (!v) logos.delete(k); });
   }
-  return logos.get(id);
+  return logos.get(k);
 }
 
 /* ------------------------------------------------------------------ dibujo: tiquete térmico */
@@ -362,6 +355,15 @@ function estadoImpreso(m) {
 // el dinero de ESA nota, y en una nota de débito es lo que se paga de diferencia.
 const etiquetaPagos = (m) => (m.tipo === '03' ? ((m.codigoRef || '01') === '01' ? 'Pagos del documento original' : 'Cómo se devuelve el dinero') : m.tipo === '02' ? 'Cómo se paga la diferencia' : 'Pagos');
 
+// Texto de «Referencia» que vale la pena imprimir ('' si no aporta). Se compara sin tildes, mayúsculas, puntos ni espacios («SRL» = «S.R.L.») y aceptando la referencia cortada a 60 letras.
+const claveNombre = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+function referenciaVisible(m) {
+  const ref = String(m.venta?.referencia ?? '').trim();
+  if (!ref || /^Cuenta \d+$/i.test(ref)) return '';
+  const r = claveNombre(ref), c = claveNombre(m.cliente?.nombre);
+  return c && r && c.startsWith(r) ? '' : ref;
+}
+
 function nodoTiquete(m, { papel, logo, copia }) {
   const pre = m.clase === 'prefactura';
   const nc = m.tipo === '03';
@@ -369,7 +371,7 @@ function nodoTiquete(m, { papel, logo, copia }) {
   const raiz = h('div.fxd.tq' + (papel === 58 ? '.p58' : ''));
   if (m.sandbox && !pre) raiz.append(marcaPrueba());
   if (logo) raiz.append(h('img.logo', { src: logo, alt: m.soc.comercial }));
-  raiz.append(h('div.nombre', m.soc.comercial));
+  if (!logo) raiz.append(h('div.nombre', m.soc.comercial)); // con logo no se repite el nombre en texto: el logo horizontal ya dice «Soda La Bomba» / «Pollos La Bomba» (decisión de Emil, 4 dic 2026)
   if (m.soc.razon && m.soc.razon.toUpperCase() !== m.soc.comercial.toUpperCase()) raiz.append(h('div.razon', m.soc.razon));
   if (!m.soc.cedulaEnNombre) raiz.append(h('div.dato', 'Cédula jurídica ' + m.soc.cedula));
   if (m.soc.telLocal && m.soc.telFact) { raiz.append(h('div.dato', 'Local y pedidos ' + m.soc.telLocal)); raiz.append(h('div.dato', 'Facturas ' + m.soc.telFact)); }
@@ -382,7 +384,7 @@ function nodoTiquete(m, { papel, logo, copia }) {
     raiz.append(h('div.dato', 'Cuenta para revisar con el cliente'));
   } else {
     // Tipo de documento (el título), consecutivo y clave juntos (Anexos v4.4, nota 1)
-    raiz.append(h('div.etq-chica', 'N.° de ' + m.titulo.toLowerCase()), h('div.mono.consec-caja', numCorto(m.consecutivo))); raiz.append(h('div.etq-chica', 'Consecutivo'), h('div.mono', m.consecutivo)); // en recuadro negro y letra un poco mayor para encontrarlo rápido
+    raiz.append(h('div.etq-chica.centro', 'N.° de ' + m.titulo.toLowerCase()), h('div.mono.consec-caja', numCorto(m.consecutivo))); raiz.append(h('div.etq-chica', 'Consecutivo'), h('div.mono', m.consecutivo)); // en recuadro negro y letra un poco mayor para encontrarlo rápido
     raiz.append(h('div.etq-chica', 'Clave numérica'), ...partir(m.clave, 25).map((p) => h('div.mono', p)));
   }
   raiz.append(fila('Fecha', fechaLinea(m.fecha)));
@@ -390,7 +392,9 @@ function nodoTiquete(m, { papel, logo, copia }) {
   if (m.venta?.prefactura_numero && pre) raiz.append(fila('Prefactura N.°', m.venta.prefactura_numero));
   if (pre && Number(m.venta?.prefactura_revision) > 1) raiz.append(fila('Revisión', String(Number(m.venta.prefactura_revision))));
   if (pre && m.venta?.tipo_servicio) raiz.append(fila('Servicio', TIPOS_SERVICIO[m.venta.tipo_servicio] || m.venta.tipo_servicio));
-  if (m.venta?.referencia) raiz.append(fila('Referencia', m.venta.referencia));
+  // La referencia solo sale en la prefactura, y solo si dice algo: no se repite el nombre del cliente (así queda al prefacturar con cliente; ya sale en «Cliente») ni el «Cuenta N» automático (ya sale en «Cuenta»)
+  const refVisible = pre ? referenciaVisible(m) : '';
+  if (refVisible) raiz.append(fila('Referencia', refVisible, 'larga'));
   if (!pre) raiz.append(fila('Condición de venta', 'Contado'), fila('Moneda', 'Colón (CRC)'));
   if (nota && m.original) {
     const rf = referenciaNota(m);
@@ -429,7 +433,7 @@ function nodoTiquete(m, { papel, logo, copia }) {
   if (totalDescuentos(m.lineas) > 0) raiz.append(fila('Descuentos ya restados', '- ' + money(totalDescuentos(m.lineas))));
   if (pre) raiz.append(fila('Subtotal sin IVA', money(m.subtotal)));
   else {
-    // Mercancías y servicios, gravados y exentos; después el precio neto de venta (no hay descuentos, así que es la suma de lo anterior)
+    // Mercancías y servicios, gravados y exentos; después el precio neto de venta (la suma de lo anterior; los descuentos ya vienen restados en cada línea)
     for (const t of m.tipos || []) raiz.append(fila(t.etq, money(t.monto)));
     raiz.append(fila('Precio neto de venta (sin IVA)', money(m.subtotal)));
   }
@@ -507,7 +511,6 @@ function nodoCarta(m, { logo, copia }) {
 
   // Datos de la venta
   const meta = [['Condición de venta', 'Contado'], ['Moneda', 'Colón costarricense (CRC)']]; // sin «Venta» ni «Servicio» (decisión de Emil, 4 nov 2026)
-  if (m.venta?.referencia) meta.push(['Referencia', m.venta.referencia]);
   raiz.append(h('div.ct-meta', meta.map(([a, b]) => h('div', h('span.ct-etq', a), h('b', b)))));
 
   if (nota && m.original) {
@@ -640,7 +643,7 @@ function cssPagina({ tipo, papel, hoja, altoMm }) {
  * Imprime los nodos (una copia por nodo). tipo: 'tiquete' | 'carta'.
  * Devuelve cuando el navegador terminó de mostrar la ventana de impresión (o cuando la envió a la impresora).
  */
-async function imprimirNodos(nodos, { tipo, papel, hoja, titulo: tit, fuentes = false }) {
+async function imprimirNodos(nodos, { tipo, papel, hoja, titulo: tit, fuentes = false, caja = false }) {
   const aj = leerAjustes();
   const modo = aj.modo === 'iframe' ? 'iframe' : (aj.modo === 'pagina' || esIOS()) ? 'pagina' : 'iframe';
   const ancho = tipo === 'tiquete' ? papel : 216;
@@ -674,6 +677,14 @@ async function imprimirNodos(nodos, { tipo, papel, hoja, titulo: tit, fuentes = 
   try {
     for (const n of nodos) raiz.append(n);
     await esperarRecursos(doc, raiz);
+
+    // Impresión directa ESC/POS por el agente del kit (4 dic 2026): sin hoja de 297 mm, sin ventanita y con corte justo al final del contenido.
+    // Si no hay agente (celular, otra computadora) o algo falla, sigue la impresión del navegador de siempre.
+    if (tipo === 'tiquete' && modo === 'iframe' && leerAjustes().directo !== false) {
+      const directo = await imprimirNodosDirecto(nodos, { papel, caja, titulo: tit });
+      if (directo === 'dudoso') { limpiar(); toast('La impresora no respondió a tiempo. Revise si salió el tiquete antes de imprimir otra vez.', 'error', 8000); return; }
+      if (directo) { limpiar(); return; }
+    }
 
     let altoMm = 0;
     if (tipo === 'tiquete') {
@@ -715,7 +726,7 @@ export async function imprimirComprobante(comprobanteId, { formato, copias } = {
   // Una venta hecha de nuevo después de anular dice cuál documento sustituye: se busca su número (si no se puede leer, se imprime sin él)
   if (c.reemplaza_a && !c.reemplaza?.consecutivo) { try { const o = await api.comprobante(c.reemplaza_a); if (o) c = { ...c, reemplazado: { tipo_doc: o.tipo_doc, consecutivo: o.consecutivo } }; } catch { /* se imprime sin el número */ } }
   const m = modeloComprobante(c);
-  const logo = await logoDataUri(m.soc.codigo, formato === 'carta');
+  const logo = await logoDataUri(m.soc.codigo);
   const nodos = [];
   for (let i = 1; i <= copias; i++) nodos.push(formato === 'carta' ? nodoCarta(m, { logo, copia: copiaTxt(i, copias) }) : nodoTiquete(m, { papel: aj.papel, logo, copia: copiaTxt(i, copias) }));
   const nombre = `${NOMBRE_DOC[m.tipo] || 'Comprobante'} ${m.consecutivo}`;
@@ -762,6 +773,20 @@ export async function imprimirPrefactura(ventaId) {
   const logo = await logoDataUri(m.soc.codigo);
   const nodos = [nodoTiquete(m, { papel: aj.papel, logo })];
   await imprimirNodos(nodos, { tipo: 'tiquete', papel: aj.papel, hoja: aj.hoja, titulo: 'Prefactura ' + (r.venta.numero || '') });
+}
+
+// Abre la caja de dinero cuando el cobro incluye efectivo (ventas: tiquete y factura; las notas no). Una sola vez por comprobante, aunque la pantalla de éxito se repinte.
+const cajaAbierta = new Set();
+export function abrirCajaSiEfectivo(comp) {
+  try {
+    const efectivo = (comp?.pagos_snapshot || comp?.pagos || []).some((p) => p.medio === 'efectivo' && Number(p.monto) > 0);
+    if (!efectivo || !['01', '04'].includes(comp.tipo_doc)) return false;
+    const clave = comp.id || comp.consecutivo;
+    if (clave && cajaAbierta.has(clave)) return false;
+    if (clave) cajaAbierta.add(clave);
+    abrirCajaAgente();
+    return true;
+  } catch { return false; }
 }
 
 export async function imprimirPrueba() {

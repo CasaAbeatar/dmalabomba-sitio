@@ -60,7 +60,6 @@ export async function montarCajera(root, app) {
     if (!vivo) return;
     soltar();
     contenedor.replaceChildren(
-      h('p.tenue.mt-intro', nombreLocal(soc) + '. Un turno empieza cuando se abre la caja y termina cuando se cierra, aunque cruce la medianoche.'),
       final ? seccionFinal() : (turnoVisto && est ? seccionAbierta() : seccionSinTurno()));
   }
 
@@ -75,7 +74,7 @@ export async function montarCajera(root, app) {
       } });
     return h('section.col',
       h('h2', 'La caja está cerrada'),
-      h('p.tenue', 'No hay un turno abierto en ' + nombreLocal(soc) + '. Para vender hay que abrir la caja: escriba el efectivo con que empieza.'),
+      h('p.tenue', 'Para vender, escriba el efectivo con que empieza y ábrala.'),
       form.el);
   }
 
@@ -128,7 +127,7 @@ export async function montarCajera(root, app) {
       catch (e) {
         fallo(esTransitorio(e)
           ? 'No hay conexión para revisar la caja. No se cerró nada. Revise internet y toque «Cerrar caja» otra vez.'
-          : conPunto(textoError(e, 'No se pudo revisar la caja. No se cerró nada. Intente de nuevo; si sigue igual, avise a la persona encargada.')));
+          : conPunto(textoError(e, 'No se pudo revisar la caja. No se cerró nada. Intente de nuevo; si sigue igual, avise a un administrador.')));
       } finally { ocupado(false); }
     });
 
@@ -154,13 +153,13 @@ export async function montarCajera(root, app) {
       avisoAbiertas,
       h('div.tarjeta',
         h('h3', 'Dinero que entra o sale de la caja'),
-        h('p.tenue-linea', 'Anote aquí el dinero que entra o sale y no es una venta ni un vuelto: sencillo, pago a un proveedor, compra de hielo. Cada anotación imprime un vale.'),
+        h('p.tenue-linea', 'Para dinero que no es venta ni vuelto: sencillo, pago a un proveedor, compra de hielo. Cada anotación imprime un vale.'),
         zona.el,
         slotMov),
       h('div.tarjeta',
         h('h3', 'Cerrar la caja'),
         h('div.contado-caja',
-          h('label.etq', 'Efectivo que hay en la caja ahora (₡)', h('small', 'Cuente los billetes y monedas y escriba el total.'), inp))),
+          h('label.etq', 'Efectivo que hay en la caja ahora (₡)', inp))),
       h('label.etq', 'Notas del cierre (opcional)', txtNotas),
       err,
       h('div.fila', btn,
@@ -214,7 +213,7 @@ export async function montarCajera(root, app) {
         if (cerrada) { await terminar(cerrada, true); return; }
         const m = esTransitorio(e)
           ? 'No se pudo cerrar la caja por la conexión. La caja sigue abierta. Revise internet y toque «Cerrar caja» otra vez.'
-          : conPunto('No se pudo cerrar la caja. ' + textoError(e, 'Intente de nuevo; si sigue igual, avise a la persona encargada.')) + ' La caja sigue abierta.';
+          : conPunto('No se pudo cerrar la caja. ' + textoError(e, 'Intente de nuevo; si sigue igual, avise a un administrador.')) + ' La caja sigue abierta.';
         mensaje = m; toast(m, 'error', 9000); pintar();
         return;
       }

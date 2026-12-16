@@ -63,7 +63,7 @@ export function crearFormularioApertura({ api, socId, terminal = 1, local = '', 
       // Abrir dos veces no duplica nada: si la caja alcanzó a abrirse, al tocar «Abrir caja» otra vez el sistema devuelve la que ya está abierta
       fallo(esTransitorio(e)
         ? 'No se pudo abrir la caja por la conexión. Revise internet y toque «Abrir caja» otra vez. Si la caja ya se había abierto, el sistema no abre otra.'
-        : conPunto(textoError(e, 'No se pudo abrir la caja. Intente de nuevo; si sigue igual, avise a la persona encargada.')));
+        : conPunto(textoError(e, 'No se pudo abrir la caja. Intente de nuevo; si sigue igual, avise a un administrador.')));
     } finally {
       enviando = false; abrir.disabled = false; abrir.removeAttribute('aria-busy'); abrir.textContent = ceroConfirmado ? 'Sí, abrir con ₡0' : 'Abrir caja';
     }
@@ -73,7 +73,7 @@ export function crearFormularioApertura({ api, socId, terminal = 1, local = '', 
   fondo.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) hacer(); } });
 
   const el = h('div.apertura', { role: 'group', 'aria-label': 'Abrir la caja' },
-    h('label.etq', 'Efectivo con que abre la caja (₡)', h('small', 'Cuente los billetes y monedas que hay en la caja y escriba el total.'), fondo),
+    h('label.etq', 'Efectivo con que abre la caja (₡)', fondo),
     lectura,
     err, abrir);
   mostrarLectura();

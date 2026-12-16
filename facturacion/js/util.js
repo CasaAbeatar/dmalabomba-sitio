@@ -4,7 +4,7 @@ export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
 // Textos de error que comparten util.js y api.js. Los dos fallan con palabras que dicen qué hacer; ninguno muestra textos técnicos de la base.
 export const MSG_SIN_INTERNET = 'No hay conexión con internet. Revise la conexión e intente de nuevo.';
-export const MSG_GENERICO = 'Algo no salió bien. Intente de nuevo; si sigue igual, avise a la persona encargada.';
+export const MSG_GENERICO = 'Algo no salió bien. Intente de nuevo; si sigue igual, avise a un administrador.';
 // El texto que se le muestra a una persona por cualquier error. Un error del sistema (ErrorApi, que trae .tipo) ya viene con palabras claras; una falla del navegador
 // sin conexión («Failed to fetch») se explica como falta de internet; cualquier otro error de programa («TypeError: x is undefined») no se enseña: sale la frase general.
 export function textoDeError(e) {
@@ -62,6 +62,21 @@ const nf0 = new Intl.NumberFormat('es-CR', { minimumFractionDigits: 0, maximumFr
 const enColones = (f, n) => { const v = Number(n) || 0, t = f.format(Math.abs(v)); return (v < 0 && /[1-9]/.test(t) ? '-' : '') + '₡' + t; };
 export const money = (n) => enColones(nf, n);
 export const money0 = (n) => enColones(nf0, n);
+// Columna de montos alineada (decisión de Emil, 18 nov 2026: el ₡ siempre en la misma columna y las cifras por posición).
+// Recibe textos ya formateados con ₡ (con o sin signo delante) y los deja del mismo ancho: rellena entre el ₡ y la cifra con espacio de cifra (U+2007,
+// del ancho de un dígito) y, donde el modelo lleva separador de miles, con ese mismo separador. Con letra de cifras tabulares (tabular-nums) y alineado a la derecha,
+// el ₡ cae en una sola columna. Si algún texto no lleva ₡ se devuelve todo igual. No cambia el valor: solo agrega espacios.
+export function alinearColones(textos) {
+  const partes = textos.map((t) => { const i = String(t).indexOf('₡'); return i < 0 ? null : { pre: t.slice(0, i), num: t.slice(i + 1) }; });
+  if (!partes.length || partes.some((x) => !x)) return textos;
+  const plantilla = partes.reduce((a, x) => (x.num.length > a.length ? x.num : a), '');
+  const hayPre = partes.some((x) => x.pre);
+  return partes.map((x) => {
+    let relleno = '';
+    for (let k = 0; k < plantilla.length - x.num.length; k++) relleno += /\d/.test(plantilla[k]) ? '\u2007' : plantilla[k];
+    return (x.pre || (hayPre ? '\u2007' : '')) + '₡' + relleno + x.num;
+  });
+}
 export const num = (n, dec = 3) => new Intl.NumberFormat('es-CR', { maximumFractionDigits: dec }).format(Number(n) || 0);
 export const r2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 // Interpreta lo que escribe una persona: "1 500,50", "1.500", "1.500,25", "1500.5" -> número.
@@ -402,9 +417,9 @@ export function pinDebil(p) {
 
 /* ---------- Respuesta de Hacienda en palabras simples ---------- */
 const CODIGOS_HACIENDA = {
-  '-37': 'La provincia, el cantón o el distrito de la empresa no coinciden con lo que Hacienda tiene registrado. La persona encargada debe actualizar esos datos en Hacienda.',
-  '-60': 'La firma digital del documento no es de esta empresa. Avise a la persona encargada.',
-  '-99': 'Hacienda ya tiene un documento con ese mismo número. Avise a la persona encargada.',
+  '-37': 'La provincia, el cantón o el distrito de la empresa no coinciden con lo que Hacienda tiene registrado. Un administrador debe actualizar esos datos en Hacienda.',
+  '-60': 'La firma digital del documento no es de esta empresa. Avise a un administrador.',
+  '-99': 'Hacienda ya tiene un documento con ese mismo número. Avise a un administrador.',
   '-410': 'El código de actividad económica del cliente no está registrado en Hacienda. Revise la actividad del cliente.',
 };
 const limpiarHacienda = (x) => String(x ?? '').replace(/"{2,}/g, '"').replace(/[\[\]]/g, ' ').replace(/^[\s"']+|[\s"']+$/g, '').replace(/\s+/g, ' ').trim();
@@ -446,8 +461,8 @@ export function describirEstado(estado, mensaje) {
     pendiente: { final: false, clase: 'espera', chip: 'Por enviar a Hacienda', texto: 'Cobro registrado. Se enviará a Hacienda en un momento. Este aviso cambia solo cuando Hacienda responda.' },
     enviado: { final: false, clase: 'espera', chip: 'Enviado a Hacienda', texto: 'Cobro registrado. Se envió a Hacienda y se espera su respuesta. Este aviso cambia solo cuando Hacienda responda.' },
     aceptado: { final: true, clase: 'ok', chip: 'Aceptado por Hacienda', texto: 'Cobro registrado. Hacienda aceptó el comprobante.' },
-    rechazado: { final: true, clase: 'mal', chip: 'Rechazado por Hacienda', texto: 'Cobro registrado, pero Hacienda no aceptó el comprobante.' + (motivo ? ' Motivo: ' + motivo : '') + ' Avise a la persona encargada; el documento queda en «Anular y reimprimir».' },
-    error: { final: false, clase: 'mal', chip: 'No se pudo enviar', texto: 'Cobro registrado, pero todavía no se pudo enviar a Hacienda.' + (motivo ? ' Motivo: ' + motivo : '') + ' No repita el cobro. Para mandarlo otra vez a Hacienda abra «Anular y reimprimir» y toque «Reenviar a Hacienda», o avise a la persona encargada.' },
+    rechazado: { final: true, clase: 'mal', chip: 'Rechazado por Hacienda', texto: 'Cobro registrado, pero Hacienda no aceptó el comprobante.' + (motivo ? ' Motivo: ' + motivo : '') + ' Avise a un administrador; el documento queda en «Anular y reimprimir».' },
+    error: { final: false, clase: 'mal', chip: 'No se pudo enviar', texto: 'Cobro registrado, pero todavía no se pudo enviar a Hacienda.' + (motivo ? ' Motivo: ' + motivo : '') + ' No repita el cobro. Para mandarlo otra vez a Hacienda abra «Anular y reimprimir» y toque «Reenviar a Hacienda», o avise a un administrador.' },
   };
   return { estado: e, motivo, ...(ESTADOS_TXT[e] || ESTADOS_TXT.pendiente) };
 }

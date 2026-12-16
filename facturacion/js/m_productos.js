@@ -890,7 +890,6 @@ export default {
       h('div.mt-herr',
         h('span.rotulo', 'Herramientas'),
         h('button.btn', { type: 'button', onclick: () => { cat.productos.filter(pasa).forEach((p) => S.sel.add(p.id)); pintarSel(); toast('Marcados los productos que se ven. Ahora toque «Cambiar precios de lo seleccionado».'); } }, 'Marcar todo lo que se ve'),
-        h('button.btn', { type: 'button', onclick: () => mostrarHistorial(null) }, 'Historial de cambios'),
         h('button.btn', { type: 'button', onclick: exportar }, 'Exportar CSV'),
         h('button.btn', { type: 'button', onclick: importar }, 'Importar CSV')),
       h('p.mt-nota', 'Para cambiar varios precios a la vez, marque los productos con la casilla de la izquierda (o todo un grupo o cajón) y use la barra que aparece abajo.'),

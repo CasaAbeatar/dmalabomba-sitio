@@ -12,6 +12,7 @@ import { crearDescarga, nombrePeriodo } from './descargas.js';
 import { textoRango, rangoPeriodo } from './periodo.js';
 import { explicarRechazoConClaude } from './claude_ayuda.js';
 import { abrirReemplazo } from './m_reemplazo.js';
+import { enviarPorWhatsapp } from './m_whatsapp_factura.js';
 import { tipoDeReemplazo } from './api_reemplazo.js';
 
 if (!document.querySelector('link[data-fx-documentos]')) document.head.append(h('link', { rel: 'stylesheet', href: new URL('../css/documentos.css', import.meta.url).href, 'data-fx-documentos': '1' }));
@@ -717,6 +718,12 @@ export default {
       const reenviar = h('button.btn.doc-bot', puedeCorreo
         ? { type: 'button', 'aria-label': 'Reenviar al correo ' + quien, onclick: () => reenviarPorCorreo(d, { repintar: async () => refrescarTras() }) }
         : { type: 'button', disabled: true, 'aria-label': 'Reenviar al correo ' + quien + '. No disponible: ' + (!correoActivo(app) ? 'el correo todavía no está activo' : !d.cliente ? 'no tiene cliente' : 'Hacienda todavía no lo acepta') }, 'Reenviar al correo');
+      // 16 dic 2026 (Emil): «Enviar por WhatsApp» está siempre, desde que se emite el documento, sin esperar a Hacienda; solo un documento rechazado no se manda (no es válido)
+      // La nota de crédito (tipo 03) sí se puede mandar; un documento rechazado o anulado por una nota de crédito no (ya no vale). El motivo se ve con el título del botón y, en la fila, también en el texto de estado de arriba.
+      const motivoWa = d.estado === 'rechazado' ? 'Hacienda no aceptó este documento: no se manda al cliente' : (anulado && esVenta(d)) ? 'Este documento está anulado por una nota de crédito' : '';
+      const whats = motivoWa
+        ? h('button.btn.doc-bot', { type: 'button', disabled: true, title: 'No disponible: ' + motivoWa, 'aria-label': 'Enviar por WhatsApp ' + quien + '. No disponible: ' + motivoWa }, 'Enviar por WhatsApp')
+        : h('button.btn.doc-bot', { type: 'button', 'aria-label': 'Enviar por WhatsApp ' + quien, onclick: () => enviarPorWhatsapp(d, { titulo: `${tipo} N.° ${numeroCorto(d.consecutivo)}`, repintar: async () => refrescarTras() }) }, 'Enviar por WhatsApp');
       // Todavía no hay nada que anular (Hacienda no ha aceptado el documento): se dice a la vista, no solo al pasar el mouse
       const espera = esVenta(d) && !anulado && (d.estado === 'pendiente' || d.estado === 'enviado')
         ? h('div.doc-espera', { role: 'note' }, h('b', 'Esperando a Hacienda. '), 'Todavía no se puede anular: podrá hacerlo cuando Hacienda lo acepte. Toque la fila para ver qué significa y qué hacer.')
@@ -736,7 +743,7 @@ export default {
           h('span.c-total.der', (nc ? '−' : '') + money(d.total)),
           h('span.c-est', h('span.chip.' + (CLASE_ESTADO[d.estado] || ''), ETQ_ESTADO[d.estado] || d.estado), anulado ? h('span.chip.anulado', 'Anulado') : null, d.atendida && d.estado === 'rechazado' ? h('span.chip.anulado', 'Atendido') : null,
             nDev ? h('span.chip.nota', 'Con devolución') : null, nDeb ? h('span.chip.nota', 'Con nota de débito') : null)),
-        h('div.doc-fbot', primero, reimprimir, reenviar, extra),
+        h('div.doc-fbot', primero, reimprimir, reenviar, whats, extra),
         espera);
     }
 
@@ -947,8 +954,8 @@ export default {
     function correoAmable(t) {
       const x = String(t || '');
       if (/^\s*(ENVIANDO|SIN CONFIRMAR)/i.test(x)) return 'No se sabe si el correo salió. Revise la carpeta de enviados de la cuenta de correo de la empresa antes de reenviarlo.';
-      if (/token|mail\.send|graph|40[13]|permiso|acceso de la aplicaci/i.test(x)) return 'No se pudo enviar el correo: el sistema no tiene permiso para usar la cuenta de correo de la empresa. Avise a la persona encargada.';
-      return 'No se pudo enviar el correo al cliente. Revise que el correo del cliente esté bien escrito o avise a la persona encargada.';
+      if (/token|mail\.send|graph|40[13]|permiso|acceso de la aplicaci/i.test(x)) return 'No se pudo enviar el correo: el sistema no tiene permiso para usar la cuenta de correo de la empresa. Avise a un administrador.';
+      return 'No se pudo enviar el correo al cliente. Revise que el correo del cliente esté bien escrito o avise a un administrador.';
     }
     const nombreArchivo = (c, sufijo) => `${norm(NOMBRES_DOCUMENTO[c.tipo_doc] || 'comprobante').replace(/\s+/g, '-')}-${c.consecutivo}-${sufijo}.xml`;
 
@@ -959,7 +966,7 @@ export default {
       const quien = `${(NOMBRES_DOCUMENTO[c.tipo_doc] || 'documento').toLowerCase()} número ${numeroCorto(c.consecutivo)}`;
       const motivos = [];
       const boton = (texto, clase, onclick, motivo) => {
-        const b = h('button.btn.doc-bot' + clase, { type: 'button', 'aria-label': texto + ' ' + quien + (motivo ? '. No disponible: ' + motivo : ''), disabled: !!motivo }, texto);
+        const b = h('button.btn.doc-bot' + clase, { type: 'button', 'aria-label': texto + ' ' + quien + (motivo ? '. No disponible: ' + motivo : ''), disabled: !!motivo, ...(motivo ? { title: 'No disponible: ' + motivo } : {}) }, texto);
         if (!motivo) b.addEventListener('click', () => ejecutar(b, onclick)); else motivos.push(texto + ': ' + motivo + '.');
         return b;
       };
@@ -992,9 +999,11 @@ export default {
       const puedeCorreo = correoActivo(app) && !!c.cliente_snapshot && c.estado === 'aceptado';
       const reenviar = boton('Reenviar al correo', '', () => reenviarPorCorreo(c, ctx),
         puedeCorreo ? '' : !correoActivo(app) ? 'el correo todavía no está activo' : !c.cliente_snapshot ? 'no tiene cliente' : 'Hacienda todavía no lo acepta');
+      const porWhatsapp = boton('Enviar por WhatsApp', '', () => enviarPorWhatsapp(c, { titulo: `${NOMBRES_DOCUMENTO[c.tipo_doc] || 'Documento'} N.° ${numeroCorto(c.consecutivo)}`, repintar: () => ctx.repintar(true) }),
+        c.estado === 'rechazado' ? 'Hacienda no aceptó este documento: no se manda al cliente' : (nc && esVenta(c)) ? 'Este documento está anulado por una nota de crédito' : '');
       const reimprimir = boton('Reimprimir', '', () => reimprimirComprobante(c.id, { admin: app.admin }), '');
       return h('div.doc-barra', { role: 'group', 'aria-label': 'Acciones rápidas del documento' },
-        h('div.doc-barra-bot', reemplazar, anular, reimprimir, reenviar),
+        h('div.doc-barra-bot', reemplazar, anular, reimprimir, reenviar, porWhatsapp),
         motivos.length ? h('small.doc-barra-motivo', motivos.join(' ')) : null);
     }
 
@@ -1161,7 +1170,7 @@ export default {
           h('p', h('b', pend ? 'Todavía no se puede anular: Hacienda debe aceptar este documento primero.' : 'Todavía no se puede anular: este documento no ha llegado a Hacienda.')),
           h('p', 'Qué significa: una nota de crédito solo se puede hacer sobre un documento que Hacienda ya aceptó.'),
           h('p', pend ? 'Qué hacer mientras tanto: deje esta ventana abierta, se actualiza sola y el botón se habilitará cuando Hacienda lo acepte. También puede cerrarla, seguir atendiendo y volver más tarde.'
-            : 'Qué hacer mientras tanto: toque «Reenviar a Hacienda» (arriba, en «Enviar»). Cuando Hacienda lo acepte podrá anularlo. Si pasa mucho tiempo, avise a la persona encargada.')),
+            : 'Qué hacer mientras tanto: toque «Reenviar a Hacienda» (arriba, en «Enviar»). Cuando Hacienda lo acepte podrá anularlo. Si pasa mucho tiempo, avise a un administrador.')),
           h('div.doc-botones',
             accion({ texto: 'Devolver parte', disabled: true, hint: 'Primero debe estar aceptado por Hacienda' }),
             accion({ texto: 'Corregir un monto', disabled: true, hint: 'Primero debe estar aceptado por Hacienda' }),

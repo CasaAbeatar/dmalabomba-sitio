@@ -116,6 +116,7 @@ export function iniciar(app, opciones = {}) {
       punto.title = texto;
       punto.setAttribute('aria-label', abierta() ? texto : 'Abrir pantalla del cliente');
       punto.dataset.estado = textoEstado();
+      punto.style.display = abierta() ? 'none' : 'inline-flex'; // 13 dic 2026: con la pantalla abierta no se muestra nada; el botón aparece solo cuando hay que abrirla
       txt.textContent = abierta() ? 'Pantalla del cliente: abierta' : 'Abrir pantalla del cliente';
       punto.firstChild.style.background = abierta() ? '#2e9e5b' : '#9aa0a6';
     } catch { /* el puntito nunca estorba */ }

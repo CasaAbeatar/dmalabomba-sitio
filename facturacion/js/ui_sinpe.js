@@ -67,6 +67,7 @@ export function listaSinpe({ soc, empresa = 'soda', alEscoger = null, alQuitar =
   const locales = new Map(lsGet(clave)); // id -> número de la venta donde se usó (respaldo en este equipo si la base no responde)
   const buscador = h('input.campo', { type: 'search', 'aria-label': 'Buscar por nombre o monto', placeholder: 'Nombre o monto', autocomplete: 'off', maxlength: 60, value: '' });
   buscador.addEventListener('input', () => { consulta = buscador.value; pintarFilas(); });
+  const cajaBuscar = h('div.sinpe-buscar', buscador);
   const cuerpo = h('div.sinpe-filas', { role: 'list' });
   const ultimo = h('span.sinpe-ultimo', { role: 'status' }, 'Buscando los avisos del banco…');
   // Indicador del teléfono (27 nov 2026): dice con palabras y punto si el teléfono de SINPE dio señal hace poco; solo informa
@@ -84,11 +85,11 @@ export function listaSinpe({ soc, empresa = 'soda', alEscoger = null, alQuitar =
   }
   // (el selector de período solo existe en Administración: raiz.append(null) escribiría la palabra «null» en la pantalla, por eso se filtra)
   raiz.append(...[
-    h('div.sinpe-banda', h('span', titulo), h('span.sinpe-hoy', 'Más reciente primero')),
-    h('div.sinpe-barra', h('div.sinpe-barra-txt', ultimo, actualizado), btnActualizar),
+    h('div.sinpe-banda', h('span', titulo)),
+    h('div.sinpe-barra', h('div.sinpe-barra-txt', ultimo), btnActualizar), // 13 dic 2026: «Actualizado a las…» se quita; «Refrescar» ya dice «Actualizando…» mientras trabaja
     indicador,
     periodos ? selectorPeriodo() : null,
-    h('div.sinpe-buscar', buscador),
+    cajaBuscar,
     aviso, resumenPeriodo, cuerpo].filter(Boolean));
 
   const usado = (p) => !!p.usado || locales.has(p.id);
@@ -99,10 +100,12 @@ export function listaSinpe({ soc, empresa = 'soda', alEscoger = null, alQuitar =
     btnActualizar.disabled = cargando && manualActiva; btnActualizar.textContent = cargando && manualActiva ? 'Actualizando…' : 'Refrescar';
     actualizado.textContent = cargando && manualActiva ? 'Actualizando…' : (actualizadoEn ? 'Actualizado a las ' + horaConSegundos(actualizadoEn) : '');
     const ind = r ? indicadorTelefono(r) : null;
-    indicador.hidden = !ind; if (ind) { indicador.dataset.nivel = ind.nivel; indTxt.textContent = ind.texto; }
+    // 13 dic 2026: «Teléfono de SINPE conectado» no se dice; solo se avisa cuando falla la señal
+    indicador.hidden = !ind || ind.nivel === 'ok'; if (ind) { indicador.dataset.nivel = ind.nivel; indTxt.textContent = ind.texto; }
     aviso.hidden = !falla; aviso.textContent = falla ? falla + ' Se puede tocar «Refrescar» para intentar otra vez; el cobro no depende de esta lista.' : '';
     if (!r) { cuerpo.replaceChildren(h('p.sinpe-vacio', falla ? '' : 'Cargando los SINPE Móvil recibidos…')); return; }
     const todos = [...(r.pagos || [])].sort((a, b) => new Date(b.hora) - new Date(a.hora));
+    cajaBuscar.hidden = !periodos && todos.length <= 6 && !consulta; // 13 dic 2026: con pocos avisos el buscador sobra
     const lista = todos.filter((p) => coincide(p, consulta));
     if (!lista.length) { if (periodos) { resumenPeriodo.hidden = false; resumenPeriodo.replaceChildren(h('span', 'Sin pagos en este período'), h('strong', money(0))); } cuerpo.replaceChildren(h('p.sinpe-vacio', todos.length ? 'Ningún SINPE coincide con «' + consulta.trim() + '». Podría no haber llegado el aviso todavía.' : 'Todavía no hay SINPE Móvil recibidos en estos días.')); return; }
     const nodos = []; let dia = null;

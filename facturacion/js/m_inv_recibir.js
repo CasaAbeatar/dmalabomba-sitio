@@ -125,6 +125,133 @@ export function leerPresentacion(desc, unidadFactura = '') {
 // Una frase corta para la fila: la primera oración, sin pasar de unos 110 caracteres
 const frase = (t) => { const s = String(t || '').replace(/\s+/g, ' ').trim(); const p = s.split(/(?<=[.!?])\s/)[0] || s; return p.length > 110 ? p.slice(0, 107).trimEnd() + '…' : p; };
 
+/* ---------- Dos respuestas calculadas para una línea dudosa (15 dic 2026) ----------
+   Solo PRESENTA y calcula: no cambia ninguna regla. Las conversiones posibles salen de lo que el sistema ya sabe (PDF, memoria de la línea, nombre, propuesta de Claude, lo que ya estaba cargado y «unidades sueltas»);
+   cada una se compara con el costo de las compras anteriores (fact.inv_costo_referencia, el mismo dato de revisarCosto) y se muestran las dos más creíbles. */
+const SUELTAS_PDF = /^(bots?|botellas?|unds?|unid\w*|uni|u|lat\w*)$/i;
+// Lo que dice la línea del PDF junto a la cantidad de la factura («12 BOT»): { texto, suelta }. null si el PDF no la trae así.
+export function unidadDelPdf(pdf, cantidad) {
+  const t = String((pdf && pdf.linea_pdf) || '');
+  const re = /(?<![\w.,])(\d+(?:[.,]\d+)?)\s?(bots?|botellas?|unds?|unid\w*|uni|u|lat\w*|cj|caj\w*|paq\w*|bols\w*|fard\w*)(?![a-záéíóúñ])/gi;
+  for (const m of t.matchAll(re)) {
+    if (Math.abs(Number(m[1].replace(',', '.')) - Number(cantidad)) < 0.0005) return { texto: m[0].toUpperCase(), suelta: SUELTAS_PDF.test(m[2]) };
+  }
+  return null;
+}
+// Costo para leer de un vistazo: ₡15,36 (con más decimales solo si es menos de ₡10)
+const costoCorto = (n) => (Number(n) >= 10 ? money(n) : costoTxt(n));
+const PRIORIDAD_ORIGEN = { pdf: 0, memoria: 1, hermana: 1.5, nombre: 2, unidad: 2.5, ia: 3, sistema: 4, suelta: 5 };
+const ORIGEN_TXT = { pdf: 'coincide con el PDF', hermana: 'una línea igual de esta factura lo usa', memoria: 'la vez pasada se usó así', nombre: 'lo dice el nombre', unidad: 'es la unidad que cobra la factura', ia: 'lo propone Claude', sistema: 'lo que ya estaba cargado', suelta: 'unidades sueltas' };
+
+/* ---------- Prueba de cordura al recibir (15 dic 2026) ----------
+   El costo por unidad que resultaría contra el precio de venta sin IVA del producto equivalente: menos del 15 % o más del 100 % no es una compra creíble
+   (casi siempre es una conversión mal puesta: «12X625 ML» cuando la línea ya cobra la botella suelta). Una línea así nunca sale como «lista»: se pregunta «¿Cuánto entra?». */
+export const CORDURA = { min: 15, max: 100 };
+export function corduraCosto(costo, venta) {
+  const c = Number(costo), v = Number(venta);
+  if (!(c > 0) || !(v > 0)) return { pct: null, malo: false };
+  const pct = c / v * 100;
+  return { pct, malo: pct < CORDURA.min || pct > CORDURA.max };
+}
+// Descripción sin la parte que dice cuántas trae («6U», «x12», «/24», «12X625 ML» deja 625 ML, «… 15» al final): sirve para encontrar la línea hermana de la misma factura
+export function baseDescripcion(desc) {
+  let t = ' ' + norm(desc).replace(/\s+/g, ' ').trim() + ' ';
+  t = t.replace(/(?<![\w.])\d{1,3}\s?x\s?(?=\d)/g, ' ').replace(/(?<![\w.])(?:x|por)\s?\d{1,3}(?![\w])/g, ' ').replace(/(?<![\w.])\d{1,3}\s?(?:u|uds?|unid\w*|und)\b/g, ' ').replace(/\/\s?\d{1,3}(?!\d)/g, ' ');
+  t = t.replace(/\s\d{1,3}\s*$/, ' ');
+  return t.replace(/[^a-z0-9ñ. ]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/* ---------- Peso, volumen y empaque que dice el nombre, llevados a la unidad del artículo (16 dic 2026) ---------- */
+const MASA = { kg: 1000, kgs: 1000, kilo: 1000, kilos: 1000, g: 1, gr: 1, grs: 1, gramo: 1, gramos: 1, lb: 453.592, lbs: 453.592, libra: 453.592, libras: 453.592, oz: 28.3495 };
+const VOL = { l: 1000, lt: 1000, lts: 1000, litro: 1000, litros: 1000, ml: 1, cc: 1, gal: 3785.41, galon: 3785.41, galones: 3785.41 };
+const UNIDAD_ART = { kg: ['m', 1000], g: ['m', 1], litro: ['v', 1000], ml: ['v', 1] }; // dimensión y cuántos g o mL tiene la unidad del artículo
+const redondea6 = (n) => Math.round(Number(n) * 1e6) / 1e6;
+// Cuántas unidades del artículo trae UNA unidad de la factura según su nombre: «1/25KG» -> 25 kg, «2/9 KG» -> 18 kg, «1000G» -> 1 kg, «1/50UN» -> 50.
+// unidadFac es lo que cobra la factura (kg, gal, lt…): si es peso o volumen, esa unidad también cuenta.
+export function factoresDeNombre(desc, unidadArt, unidadFac = '') {
+  const res = [], poner1 = (f, origen) => { const n = redondea6(f); if (n > 0 && n <= 99999 && !res.some((x) => x.f === n)) res.push({ f: n, origen }); };
+  const a = UNIDAD_ART[unidadArt];
+  let t = ' ' + norm(desc).replace(/(\d),(\d)/g, '$1.$2') + ' ';
+  const mide = (cant, un) => {
+    if (a && MASA[un] != null && a[0] === 'm') return cant * MASA[un] / a[1];
+    if (a && VOL[un] != null && a[0] === 'v') return cant * VOL[un] / a[1];
+    return null;
+  };
+  const cuenta = !a && ['unidad', 'paquete', 'caja', 'bolsa', 'botella', 'lata'].includes(unidadArt);
+  t = t.replace(/(?<![\w.])(\d{1,3})\s?\/\s?(\d+(?:\.\d+)?)\s?(kgs?|gr?s?|lbs?|oz|lts?|l|ml|gal|un|und|u)(?![a-z])/g, (m, n, c, un) => { const tot = Number(n) * Number(c); if (/^(un|und|u)$/.test(un)) { if (cuenta) poner1(tot, 'nombre'); } else { const f = mide(tot, un); if (f != null) poner1(f, 'nombre'); } return ' '; });
+  t.replace(/(?<![\w.\/])(\d+(?:\.\d+)?)\s?(kgs?|kilos?|gramos?|gr?s?|lbs?|libras?|oz|litros?|lts?|l|ml|cc|gal(?:on(?:es)?)?)(?![a-z])/g, (m, c, un) => { const f = mide(Number(c), un); if (f != null) poner1(f, 'nombre'); return ' '; });
+  const u = norm(unidadFac).replace(/\./g, '');
+  const f1 = mide(1, u === 'unid' ? '' : u);
+  if (f1 != null) poner1(f1, 'unidad');
+  return res;
+}
+
+/* ---------- Artículos parecidos por nombre (para «¿Qué es?») ---------- */
+const PARADAS = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'con', 'sin', 'por', 'para', 'y', 'en', 'paq', 'paquete', 'caja', 'bolsa', 'unid', 'und', 'gde', 'grande', 'peq', 'kilo', 'kg', 'gr', 'grs', 'ml', 'lt']);
+const fichas = (s) => norm(s).replace(/[^a-z0-9ñ ]/g, ' ').split(' ').filter((w) => w.length >= 3 && !/^\d/.test(w) && !PARADAS.has(w));
+const parecen = (x, y) => x === y || (x.length >= 4 && y.length >= 4 && (x.startsWith(y) || y.startsWith(x)));
+// Devuelve [{ art, puntaje }] de mayor a menor parecido (0 a 100); solo artículos que comparten al menos una palabra con la línea
+export function articulosParecidos(desc, articulos, { categoriaId = '', max = 3 } = {}) {
+  const a = fichas(desc); if (!a.length) return [];
+  const sal = [];
+  for (const art of articulos || []) {
+    if (!art || art.activo === false || art.unidad === 'colon') continue;
+    const b = fichas(art.nombre); if (!b.length) continue;
+    const comunes = a.filter((x) => b.some((y) => parecen(x, y))).length;
+    if (!comunes) continue;
+    const puntaje = Math.round(100 * comunes / Math.sqrt(a.length * b.length)) + (categoriaId && art.categoria_id === categoriaId ? 10 : 0);
+    if (puntaje >= 40) sal.push({ art, puntaje: Math.min(puntaje, 100) });
+  }
+  return sal.sort((x, y) => y.puntaje - x.puntaje).slice(0, max);
+}
+// Compara un costo con el de las compras anteriores: { texto, tono } (tono: ok si es igual, mal si se aleja mucho)
+export function compararCosto(costo, hist, fmt) {
+  if (!(hist > 0) || !(costo > 0)) return { texto: 'Sin compras anteriores para comparar', tono: '' };
+  const r = costo / hist, ref = ' (' + fmt(hist) + ')';
+  if (Math.abs(r - 1) <= 0.02) return { texto: 'Igual a las compras anteriores' + ref, tono: 'ok' };
+  if (r <= 0.5) return { texto: num(1 / r, 1).replace(/,0$/, '') + ' veces más barato que las compras anteriores' + ref, tono: 'mal' };
+  if (r >= 2) return { texto: num(r, 1).replace(/,0$/, '') + ' veces más caro que las compras anteriores' + ref, tono: 'mal' };
+  const pct = Math.round(Math.abs(r - 1) * 100);
+  return { texto: pct + ' % ' + (r < 1 ? 'más barato' : 'más caro') + ' que las compras anteriores' + ref, tono: pct <= 15 ? '' : 'mal' };
+}
+// Devuelve hasta dos opciones { factor, probable, unica, titulo, entra, costo, compara, tono, origenes }. Con una sola conversión creíble devuelve esa como propuesta única (unica = true) para confirmarla en una línea.
+export function opcionesDeConversion({ l, art, pres, pdf, pdfOk, sug, ia, factorInicial, hist, fmt, unidadFac, venta = 0, hermana = null, iaEmp = null }) {
+  if (!art || art.unidad === 'colon') return [];
+  const cantidad = Number(l.cantidad), subtotal = Number(l.subtotal_crc);
+  if (!(cantidad > 0) || !(subtotal > 0)) return [];
+  const cand = new Map();
+  const agrega = (f, origen) => { const n = Math.round(Number(f) * 1e6) / 1e6; if (!(n > 0) || n > 99999) return; const o = cand.get(n) || new Set(); o.add(origen); cand.set(n, o); };
+  if (pdfOk) agrega(pdf.factor, 'pdf');
+  const upd = unidadDelPdf(pdf, cantidad);
+  if (upd && upd.suelta) agrega(1, 'pdf');
+  if (hermana && hermana.factor > 0) agrega(hermana.factor, 'hermana');
+  if (sug && sug.fuente === 'memoria' && sug.factor != null) agrega(sug.factor, 'memoria');
+  if (sug && sug.factor_sugerido != null) agrega(sug.factor_sugerido, 'nombre');
+  const pack = /(?:caja|bolsa|fardo|bulto|paquete|empaque) de (\d+)/.exec((pres && pres.texto) || '');
+  if (pack) agrega(pack[1], 'nombre');
+  if (ia && ia.factor != null) agrega(ia.factor, 'ia');
+  if (iaEmp && Number(iaEmp.factor) > 0) agrega(iaEmp.factor, 'ia');
+  if (Number.isFinite(factorInicial)) agrega(factorInicial, 'sistema');
+  for (const x of factoresDeNombre(l.descripcion, art.unidad, unidadFac)) agrega(x.f, x.origen);
+  agrega(1, 'suelta');
+  const costoDe = (f) => Math.round(subtotal / (cantidad * f) * 1e5) / 1e5;
+  const clave = (f) => {
+    const o = cand.get(f), prio = Math.min(...[...o].map((x) => PRIORIDAD_ORIGEN[x]));
+    const raro = corduraCosto(costoDe(f), venta).malo ? 10 : 0; // un costo sin sentido contra lo que se vende nunca es la más probable
+    return (hist > 0 ? Math.abs(Math.log(costoDe(f) / hist)) - (o.has('pdf') ? 0.1 : 0) + prio * 1e-3 : prio) + raro;
+  };
+  const dos = [...cand.keys()].sort((a, b) => clave(a) - clave(b)).slice(0, 2);
+  const sustantivo = (/\b(caja|bolsa|fardo|bulto|paquete)s?\b/i.exec(((pres && pres.texto) || '') + ' ' + unidadFac + ' ' + (l.descripcion || '')) || [])[1];
+  const noun = (sustantivo || 'paquete').toLowerCase();
+  return dos.map((f, i) => {
+    const total = Math.round(cantidad * f * 1000) / 1000, c = costoDe(f), cmp = compararCosto(c, hist, fmt);
+    const titulo = f === 1 ? num(cantidad, 3) + ' ' + unidadTxt(art.unidad, total) : num(cantidad, 3) + ' ' + noun + (cantidad === 1 ? '' : 's') + ' de ' + num(f, 6);
+    const cd = corduraCosto(c, venta);
+    const ventaTxt = cd.pct == null ? '' : cd.malo ? (cd.pct < CORDURA.min ? 'Solo el ' : 'El ') + num(cd.pct, 0) + ' % del precio de venta (' + fmt(venta) + ' sin IVA): ' + (cd.pct < CORDURA.min ? 'no tiene sentido' : 'se vendería con pérdida') : 'El ' + num(cd.pct, 0) + ' % del precio de venta (' + fmt(venta) + ' sin IVA)';
+    return { anomala: cd.malo, venta: ventaTxt, ventaTono: cd.pct == null ? '' : cd.malo ? 'mal' : 'ok', factor: f, probable: i === 0, unica: dos.length === 1, titulo, entra: 'Entran ' + num(total, 3) + ' ' + unidadTxt(art.unidad, total), costo: c, compara: cmp.texto, tono: cmp.tono, origenes: [...cand.get(f)].sort((a, b) => PRIORIDAD_ORIGEN[a] - PRIORIDAD_ORIGEN[b]).map((x) => ORIGEN_TXT[x]) };
+  });
+}
+
 export async function abrir(ctx, id, pedido = {}) {
   if (id === 'factura' && pedido.clave) return abrirFactura(ctx, pedido.clave);
   return abrirLista(ctx, pedido);
@@ -149,7 +276,7 @@ async function abrirLista(ctx) {
   // Empresa única: la bodega y los proveedores son del grupo. La primera vez la lista muestra las facturas de las dos empresas; si la persona filtra por una, se recuerda.
   const propia = (cat.empresas || []).some((e) => e.id === ctx.app.socId) ? ctx.app.socId : null; // solo ordena los botones: la de la sesión va primero
   const g = leerLista();
-  const empresaGuardada = 'sociedad' in g ? (g.sociedad === 'todas' ? null : (cat.empresas || []).some((e) => e.id === g.sociedad) ? g.sociedad : null) : null;
+  const empresaGuardada = null; // 15 dic 2026 (orden de Emil): la lista siempre abre con las facturas de las dos empresas juntas; el filtro por empresa vale solo mientras la pantalla está abierta
   const est = {
     sociedad: empresaGuardada, q: String(g.q || ''), proveedor: String(g.proveedor || ''),
     estado: ESTADOS.some(([v]) => v === g.estado) ? g.estado : 'todas', orden: g.orden === 'recientes' || g.orden === 'lineas' ? g.orden : 'proveedor', sel: new Map(), mostrarL: 120,
@@ -549,6 +676,32 @@ export function pedirIgnorar(ctx, f, lineas, alTerminar) {
 /* =====================================================================================================================
    Ventana de una factura: recibir sus líneas
    ===================================================================================================================== */
+// 4 dic 2026 (orden de Emil): cuadre de la factura a la vista. El monto completo de la factura (XML y PDF) contra lo que entra al inventario, lo que se marcó «No es de inventario» y lo que falta recibir.
+export function panelCuadre(c, extra = null) {
+  if (!c || c.xml_total == null) return null;
+  const fila = (txt, monto, nota, tono) => h('li', h('span', txt, nota ? h('small.tenue', ' · ' + nota) : null), h('strong.cifra' + (tono ? '.' + tono : ''), monto));
+  const xmlOk = c.cuadra_xml !== false, entraOk = c.cuadra_entrada !== false, pdf = c.pdf?.estado;
+  const todoOk = xmlOk && entraOk && pdf !== 'no_encontrado';
+  const dif = Math.round((Number(c.recibidas_entrado || 0) - Number(c.recibidas_neto || 0)) * 100) / 100;
+  const filas = [
+    fila('Total de la factura según el XML', money(c.xml_total), 'neto ' + money(c.xml_neto) + ' + IVA ' + money(c.xml_iva)),
+    fila('Suma de las líneas de la factura', money(c.lineas_total), xmlOk ? 'cuadra con el XML' : 'NO cuadra con el XML: diferencia ' + money(Math.abs(c.dif_lineas_xml || 0)), xmlOk ? 'ok' : 'mal'),
+  ];
+  if (Number(c.recibidas_n) > 0) filas.push(fila('Entra al inventario (sin IVA)', money(c.recibidas_entrado), (Number(c.recibidas_n) === 1 ? '1 línea' : c.recibidas_n + ' líneas') + (entraOk ? ', igual al neto de la factura' : ': la factura dice ' + money(c.recibidas_neto) + ' (hay ' + money(Math.abs(dif)) + (dif < 0 ? ' menos' : ' más') + ')'), entraOk ? 'ok' : 'mal'));
+  if (Number(c.ignoradas_n) > 0) filas.push(fila('Marcado «No es de inventario» (sin IVA)', money(c.ignoradas_neto), c.ignoradas_n === 1 ? '1 línea' : c.ignoradas_n + ' líneas'));
+  if (Number(c.pendientes_n) > 0) filas.push(fila('Falta recibir (sin IVA)', money(c.pendientes_neto), c.pendientes_n === 1 ? '1 línea' : c.pendientes_n + ' líneas'));
+  filas.push(h('li', h('span', 'Total del PDF'), h('strong' + (pdf === 'coincide' ? '.ok' : pdf === 'no_encontrado' ? '.mal' : '.tenue'), pdf === 'coincide' ? 'Coincide con el XML' : pdf === 'no_encontrado' ? 'No se encontró ese total en el PDF: revíselo' : 'Esta factura no trae PDF con texto')));
+  // 15 dic 2026 (orden de Emil): si todo cuadra, el cuadre es una sola línea («Todo cuadra») y el detalle queda cerrado detrás de «Ver el detalle»; si algo no cuadra, se muestra abierto.
+  // Con `extra` (una función que devuelve la lectura de cada línea) el detalle se llama «Ver cómo leí la factura» y trae también esa lectura; se arma al abrirlo para que refleje lo último.
+  const lectura = extra ? h('div.rc-leyo') : null;
+  const alAbrir = (det) => { if (extra) det.addEventListener('toggle', () => { if (det.open) poner(lectura, extra()); }); return det; };
+  const cab = h('h3', 'Cuadre de la factura', h('span.rc-cuadre-est' + (todoOk ? '.ok' : '.mal'), todoOk ? 'Todo cuadra' : 'Revise'));
+  if (!todoOk) return h('section.rc-cuadre', { 'aria-label': 'Cuadre de la factura' }, cab, h('ul', filas),
+    extra ? alAbrir(h('details.rc-leyo-det', h('summary', 'Ver cómo leí la factura'), lectura)) : null);
+  return h('section.rc-cuadre.rc-cuadre-linea', { 'aria-label': 'Cuadre de la factura' },
+    alAbrir(h('details', h('summary', h('span.rc-cuadre-tit', 'Cuadre de la factura'), h('span.rc-cuadre-est.ok', 'Todo cuadra'), h('span.rc-cuadre-ver', extra ? 'Ver cómo leí la factura' : 'Ver el detalle')), h('ul', filas), lectura)));
+}
+
 export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas = false, soloLineas = null, alRecibir = null, alFin = null, siguiente = null } = {}) {
   await cargarCssPantallas();
   let autoRecibir = recibirSugeridas;
@@ -568,6 +721,7 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
   const recordar = h('input', { type: 'checkbox', checked: true });
   // Lo que la persona ya llenó en cada línea pendiente (y si la fila está abierta): se conserva cuando la ventana se vuelve a pintar
   const memoria = new Map();
+  const cordura = new Map(); // línea -> { pideFijo, alertas }: la prueba de cordura y las líneas hermanas que ya pidieron una respuesta
 
   async function cargar(primera = false) {
     let d;
@@ -615,21 +769,41 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
     const lineas = d.lineas || [];
     const pend = lineas.filter((l) => l.estado === 'pendiente');
     const otras = lineas.filter((l) => l.estado !== 'pendiente');
-    const formas = pend.map((l) => formaLinea(f, l, puede));
+    const formas = [];
+    // Línea hermana (15 dic 2026): otra línea de la misma factura con la misma descripción base o el mismo precio por unidad de factura; se compara su conversión (la de ahora si está por recibir, la recibida si ya se recibió)
+    const hermanasDe = (l0, a0 = null) => { // a0: artículo de la línea; si ambas líneas ya tienen artículo, la hermana debe ser el mismo artículo (mismo precio o nombre pero otro producto no es hermana)
+      const base = baseDescripcion(l0.descripcion), pu = Number(l0.costo_unitario_factura);
+      return lineas.filter((x) => x.linea !== l0.linea && x.estado !== 'ignorada' && Number(x.cantidad) > 0
+          && ((base && baseDescripcion(x.descripcion) === base) || (pu > 0 && Math.abs(Number(x.costo_unitario_factura) - pu) <= pu * 0.0005)))
+        .map((x) => { const fm = formas.find((y) => y.linea === x.linea); return { linea: x.linea, recibida: x.estado === 'recibida', art: fm ? fm.articuloId() : (x.recepcion && x.recepcion.articulo_id) || (x.sugerencia && x.sugerencia.articulo_id) || null, factor: fm ? fm.factorActual() : x.estado === 'recibida' && x.recepcion ? Number(x.recepcion.factor) : NaN }; })
+        .filter((x) => Number.isFinite(x.factor) && x.factor > 0 && !(a0 && x.art && a0 !== x.art));
+    };
+    pend.forEach((l) => formas.push(formaLinea(f, l, puede, hermanasDe)));
+    formas.filter((x) => x.marcarHermanas()).forEach((x) => x.repintar()); // primero se marcan todas, después se repintan las que cambiaron
     const zonaRecibir = h('div.rc-zona');
-    const btnRecibir = h('button.btn.primario.grande.rc-aceptar', { type: 'button' }, 'Aceptar las líneas seguras');
-    const seguras = () => formas.filter((x) => x.segura() && (!soloLineas || soloLineas.has(x.linea)));
-    const resumenSem = h('p.tenue.inv-chico.rc-sem-resumen');
+    const btnRecibir = h('button.btn.primario.grande.rc-aceptar', { type: 'button' }, 'Recibir las listas');
+    // «Listas» = las seguras que se muestran como fila compacta (15 dic 2026). Una línea que ya se mostró como pregunta sigue siendo pregunta: se recibe con su propio botón.
+    const seguras = () => formas.filter((x) => x.segura() && x.enLista() && (!soloLineas || soloLineas.has(x.linea)));
+    const textoListas = h('p.rc-listas-txt');
+    const tarjetaListas = h('div.rc-listas-barra', textoListas, btnRecibir);
+    const caja = h('div.rc-lineas-lista', { role: 'list' });
+    let ordenPrevio = '';
     const pintarBarra = () => {
       const n = seguras().length;
-      rotular(btnRecibir, n === 1 ? 'Aceptar la línea segura' : 'Aceptar las ' + n + ' líneas seguras'); btnRecibir.hidden = !n;
-      const c = { verde: 0, ambar: 0, rojo: 0 }; formas.forEach((x) => { c[x.semaforo().nivel || 'rojo']++; });
-      resumenSem.textContent = c.verde + ' verdes, ' + c.ambar + ' ámbar, ' + c.rojo + ' rojas. ' + (c.verde ? 'Las verdes se aceptan juntas; las ámbar y rojas se abren en su fila para recibirse una por una.' : 'Las ámbar y rojas se abren en su fila para recibirse una por una.');
+      rotular(btnRecibir, n === 1 ? 'Recibir la lista' : 'Recibir las ' + n + ' listas'); btnRecibir.hidden = !n; tarjetaListas.hidden = !n;
+      poner(textoListas, h('strong', n === 1 ? '1 lista' : n + ' listas'), ' (las entendí bien y no piden nada)');
+      // Primero lo que hay que decidir, después lo que ya está listo; solo se reordena si una línea cambió de grupo
+      const orden = formas.map((x) => x.enLista() ? 'L' : 'P').join('');
+      if (puede && orden !== ordenPrevio) { ordenPrevio = orden; caja.replaceChildren(...formas.filter((x) => !x.enLista()).map((x) => x.el), ...formas.filter((x) => x.enLista()).map((x) => x.el)); }
     };
     formas.forEach((x) => x.alCambiar(pintarBarra));
+    formas.forEach((x) => x.alCambiar(() => formas.forEach((y) => { if (y !== x) y.revisarHermanas(); })));
+    // Lo que se ve en «Ver cómo leí la factura»: la lectura de cada línea (factura, PDF, razón y sugerencia), armada al abrirlo
+    const lecturaLineas = () => h('div', h('p.tenue.inv-chico', 'Así leí cada línea por recibir: lo que dice la factura, lo que dice el PDF y por qué la dejé lista o con duda.'), h('ul.rc-leyo-lista', formas.map((x) => x.leyo())));
     // Un solo botón para las seguras: sin abrir cada línea y sin confirmar de nuevo. Una clave por intención (reintentar no duplica).
     const accRecibir = accionSegura({ boton: btnRecibir, zona: zonaRecibir, ocupado: 'Recibiendo…',
       hacer: async (idem) => {
+        await Promise.all(formas.map((x) => x.referencias())); // la prueba de cordura necesita el precio de venta antes de decidir qué está lista
         const sel0 = seguras();
         if (!sel0.length) throw new Error('Ninguna línea está lista para aceptarse sola. Revise las que dicen «Revisar».');
         for (const x of sel0) await x.preparar();
@@ -650,8 +824,11 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
         await cargar();
       } });
     btnRecibir.addEventListener('click', () => accRecibir.ejecutar());
-    const ignorarToda = h('button.btn', { type: 'button', onclick: () => pedirIgnorar(ctx, f, null, () => cargar()) }, 'Toda la factura no es de inventario');
+    const ignorarToda = h('button.btn.rc-toda-no', { type: 'button', onclick: () => pedirIgnorar(ctx, f, null, () => cargar()) }, 'Toda la factura no es de inventario');
     const contableAqui = f.sociedad_id && f.sociedad_id === ctx.app.socId;
+    // Si algo no cuadra se ve arriba (abierto); si todo cuadra es una sola línea al final
+    const cuadrePanel = panelCuadre(f.cuadre, pend.length && puede ? lecturaLineas : null);
+    const cuadreArriba = !!cuadrePanel && !cuadrePanel.classList.contains('rc-cuadre-linea');
 
     poner(cuerpo,
       h('header.inv-fac-detalle-cab.rc-cab',
@@ -662,6 +839,7 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
           contableAqui
             ? h('button.btn.chico', { type: 'button', onclick: () => ctx.app.ir('contabilidad', { clave: f.clave, buscar: numFactura(f.consecutivo) }) }, 'Ir a Contabilidad')
             : h('small.tenue', 'Es de ' + (f.sociedad_nombre || 'la otra empresa') + ': en Contable se responde desde una sesión de esa empresa.'))),
+      cuadreArriba ? cuadrePanel : null,
       !puede ? aviso('mal', h('p', h('strong', (ec.texto || 'Rechazada, no entra') + '. '), 'No se puede recibir al inventario. ' + (ec.estado === 'rechazada_por_hacienda' ? 'Espere la factura que la reemplace.' : 'Si la mercadería no se quedó, márquela «No es de inventario».')),
           // Lo mismo que le dice Contable antes de rechazar (m_recepcion.js): rechazar no mueve la bodega
           lineas.some((l) => l.estado === 'recibida') ? h('p', 'Lo que ya se recibió sigue en la bodega: rechazar la factura en Contable no lo saca. Para corregirlo, use «Deshacer la recepción» en cada línea (solo una persona administradora, y solo si ese lote todavía no se ha tocado) o registre una salida como «Devolución a proveedor», en «Salidas y mermas».') : null)
@@ -670,17 +848,14 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
         ? aviso('espera', h('p', h('strong', 'Esta factura tiene una nota del proveedor por revisar: '), d.notas_proveedor.filter((n) => n.estado === 'por_revisar').map((n) => tipoDocTxt(n.tipo) + ' N.° ' + numFactura(n.consecutivo) + ' del ' + dma(n.fecha)).join('; ') + '. Revísela antes de recibir: si anula la factura, no la reciba. Si la anula y ya no hace falta, márquela «No es de inventario».'),
             h('button.btn.chico', { type: 'button', onclick: () => ctx.abrir('notas') }, 'Abrir Notas de proveedor')) : null,
       pend.length ? h('section.inv-grupo.rc-lineas', h('h3', 'Líneas por recibir', h('span.inv-cuenta', String(pend.length))),
-        h('div.rc-barra',
-          puede ? btnRecibir : null,
-          puede ? h('label.inv-casilla.rc-recordar', recordar, h('span', 'Recordar estas decisiones para este proveedor')) : null,
-          ignorarToda),
+        puede ? h('p.tenue.rc-intro', 'Lo que ya entendí bien no pide nada. En cada duda, escoja la respuesta que corresponde y reciba.') : null,
+        puede ? tarjetaListas : null,
         zonaRecibir,
-        puede ? resumenSem : null,
-        h('div.rc-tabla', { role: 'list' },
-          puede ? h('div.rc-encab', { 'aria-hidden': 'true' }, h('span', 'Estado'), h('span', 'Lo que entendí'), h('span', 'Cantidad y costo sin IVA'), h('span', 'Rubro, categoría y dónde va'), h('span', 'Acción')) : null,
-          formas.map((x) => x.el)))
+        puede ? caja : h('div.rc-tabla', { role: 'list' }, formas.map((x) => x.el)),
+        h('div.rc-pie', puede ? h('label.inv-casilla.rc-recordar', recordar, h('span', 'Recordar estas decisiones para este proveedor')) : null, ignorarToda))
         : aviso('ok', h('p', 'Esta factura ya no tiene líneas por recibir.')),
       otras.length ? h('details.rc-decididas', { open: !pend.length }, h('summary', plural(otras.length, 'línea ya decidida', 'líneas ya decididas')), h('div.inv-lineas', otras.map((l) => lineaDecidida(f, l)))) : null,
+      cuadreArriba ? null : cuadrePanel,
       (d.notas_proveedor || []).length ? h('section.inv-grupo', h('h3', 'Notas del proveedor sobre esta factura'),
         h('ul.inv-datos-lista', d.notas_proveedor.map((n) => h('li', h('span', tipoDocTxt(n.tipo) + ' N.° ' + numFactura(n.consecutivo) + ' del ' + dma(n.fecha)), h('strong', ({ por_revisar: 'Por revisar', devuelta: 'Mercadería devuelta', ignorada: 'No afecta el inventario' })[n.estado] || n.estado || '')))),
         h('button.btn', { type: 'button', onclick: () => ctx.abrir('notas') }, 'Abrir Notas de proveedor')) : null);
@@ -694,6 +869,7 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
       autoRecibir = false;
       (async () => {
         try {
+          await Promise.all(formas.map((x) => x.referencias()));
           if (!seguras().length) { if (silencioso) { silencioso = false; vivo = false; toastMal('No se recibió la factura de ' + proveedorTxt(f.proveedor_nombre) + ': ninguna línea está lista para aceptarse sola (los unitarios y lo dudoso se deciden uno a uno). Toque «Revisar» en esa factura.'); } return; }
           const r = await accRecibir.ejecutar();
           if (r == null && silencioso) mostrar(); // no se pudo confirmar (red): se abre la ventana para que se vea el «Reintentar»
@@ -714,18 +890,23 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
   const descLinea = (l) => h('div.inv-linea-desc', h('strong', 'Línea ' + l.linea + ': ' + l.descripcion),
     h('small', 'En la factura: ' + num(l.cantidad, 3) + ' ' + uFac(l) + (unidadReal(l.cantidad, l.unidad).corregida ? ' (la factura dice «' + unidadReal(l.cantidad, l.unidad).original + '», pero por los decimales es peso)' : '') + ' a ' + costoTxt(l.costo_unitario_factura) + ' cada una, sin IVA · subtotal ' + money(l.subtotal_crc) + ' sin IVA' + (l.tarifa_iva != null ? ' · IVA ' + num(l.tarifa_iva, 2) + '%' : '')),
     l.cabys ? h('small', 'CABYS ' + l.cabys + (l.cabys_descripcion ? ': ' + l.cabys_descripcion : '')) : null);
-  function formaLinea(f, l, puede) {
+  function formaLinea(f, l, puede, hermanasDe = () => []) {
     // Factura rechazada: la línea solo se lee; lo único que se puede hacer es marcarla «No es de inventario»
     if (!puede) {
       const zonaB = h('div.rc-zona');
       const { boton } = botonIgnorar(f, l, '', zonaB);
       const el = h('article.inv-linea.rc-lin.bloqueada', { 'data-linea': l.linea, role: 'listitem' }, h('div.rc-fila.rc-fila-simple', h('div.rc-c-leido', descLinea(l)), h('div.rc-c-acc', boton)), zonaB);
-      return { el, semaforo: () => ({ nivel: 'rojo' }), verde: () => false, segura: () => false, sugerida: () => false, porColones: () => false, tieneArticulo: () => false, preparar: async () => false, alCambiar() {}, problema: () => '', enfocarProblema() {}, datos: () => null, aliasInfo: () => null };
+      return { el, semaforo: () => ({ nivel: 'rojo' }), verde: () => false, segura: () => false, sugerida: () => false, porColones: () => false, tieneArticulo: () => false, preparar: async () => false, alCambiar() {}, enLista: () => false, leyo: () => h('li'), problema: () => '', enfocarProblema() {}, datos: () => null, aliasInfo: () => null };
     }
     const sug = l.sugerencia || recordados.get(l.linea) || {};
     // Lo que dice el PDF de la factura (decisión de Emil: el PDF manda para leer unidades por paquete y precio unitario; el XML manda para lo fiscal). Lo calcula la base: fact.inv_pdf_leer.
     const pdf = l.pdf && l.pdf.estado ? l.pdf : null;
     const pdfOk = !!pdf && pdf.estado === 'confirmado' && Number(pdf.factor) > 0;
+    // Lectura del empaque por Claude (fact.inv_pdf_ia_cache). Solo PROPONE: con confianza alta y una cita del PDF puede ser el valor de partida; si no, es una pregunta con respuestas calculadas.
+    const pdfLect = pdf ? (pdf.estado_lectura || pdf.estado) : ''; // 'leida' (el PDF trae la línea pero no informa el empaque) o 'sin_leer'; 'estado' sigue siendo el del lector de la línea
+    const iae = l.ia_empaque && Number(l.ia_empaque.factor) > 0 ? l.ia_empaque : null;
+    const iaAlta = !!iae && iae.confianza === 'alta' && iae.evidencia_en_pdf === true && String(iae.evidencia || '').length > 5; // «lista» solo con confianza alta Y una cita que de verdad está en el PDF
+    const iaTexto = (f) => 'Claude lee el empaque y propone ' + num(iae.factor, 6) + ' (confianza ' + iae.confianza + '): «' + String(iae.evidencia || 'sin cita').slice(0, 140) + '». Aquí hay ' + num(f, 6) + '.';
     const avisarCambio = [];
     const cambio = () => avisarCambio.forEach((fn) => fn());
     let art = sug.articulo_id ? articulos.find((a) => a.id === sug.articulo_id) || (sug.articulo ? { id: sug.articulo_id, nombre: sug.articulo, unidad: sug.unidad, categoria_id: sug.categoria_id } : null) : null;
@@ -733,6 +914,7 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
     const enColones = () => !!art && art.unidad === 'colon';
     const valorLinea = () => Math.round(Number(l.subtotal_crc) * 100) / 100; // lo que cuesta la línea sin IVA, en colones
     const pres = leerPresentacion(l.descripcion, uFac(l));
+    const nombreBonito = pres.nombre.replace(/(^|\s)(\p{L})/gu, (m, a, b) => a + b.toUpperCase()); // «Sunfrut ora» -> «Sunfrut Ora»
     const nombreArt = h('strong.inv-art-nombre');
     const btnArt = h('button.btn', { type: 'button', onclick: () => escogerArticulo() }, 'Escoger artículo');
     // Rubro (de él salen la categoría, dónde se guarda y cuánto dura). El select vive fuera de la pantalla como modelo; lo que se ve es el buscador de rubros.
@@ -758,7 +940,7 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
     const costoTxtEl = h('span.inv-costo');
     const costoAviso = h('p.inv-costo-aviso', { role: 'status', hidden: true });
     const relEl = h('p.inv-costo-rel', { role: 'status', hidden: true }); // la relación entre lo que cuesta y lo que se vende, cuando el artículo está emparentado con un producto del menú
-    const refCosto = new Map();
+    const refCosto = new Map(), refProm = new Map();
     const costoInput = h('input.campo.inv-num', { type: 'text', inputmode: 'decimal', autocomplete: 'off', 'aria-label': 'Costo sin IVA por unidad del artículo' });
     const costoDet = h('details.inv-corregir', h('summary', 'Corregir el costo'), h('label.etq', 'Costo sin IVA por unidad del artículo (₡)', costoInput, h('small', 'Solo si el costo de la factura no es el correcto. Déjelo vacío para usar el de la factura.')));
     const zona = h('div.rc-zona');
@@ -799,6 +981,7 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
         const nuevo = await inv.productoArticulo(pr.id, rubro.value, l.cabys || '', unidadSugerida(uFac(l)));
         prodLista = null; ctx.articulos.olvidar(); articulos = await ctx.articulos.lista(true);
         art = articulos.find((a) => a.id === nuevo.id) || nuevo;
+        if (queNec) queSel = { id: 'otra', tipo: 'otra' };
         pintarArticulo(true); pintarBotones(); cambio(); guardarEstado();
         prodInput.value = pr.nombre;
         prodEco.textContent = 'Emparentado con «' + pr.nombre + '». Con «Recordar» marcado, lo que este proveedor traiga con este nombre entrará solo a este producto.'; prodEco.className = 'inv-eco';
@@ -837,6 +1020,7 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
         ...(cat.categorias || []).filter((c) => c.activo !== false && c.grupo === g).sort((x, y) => String(x.nombre).localeCompare(String(y.nombre), 'es')).map((c) => h('option', { value: c.id }, c.nombre)))));
     buscar.value = rubro.value || '';
     buscar.addEventListener('change', () => {
+      if (!aplicandoQue && queNec) queSel = { id: 'otra', tipo: 'otra' };
       const c = (cat.categorias || []).find((x) => x.id === buscar.value);
       if (!c) { rubro.value = ''; rubro.dispatchEvent(new Event('change')); return; }
       errorRubro.textContent = ''; bolsa = c.grupo; llenarRubros(c.grupo); rubro.value = c.id; rubro.dispatchEvent(new Event('change'));
@@ -858,10 +1042,12 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
     let sem = { nivel: 'rojo', razon: '' };
     // Dos renglones para que la persona verifique contra el PDF: qué conclusión se sacó y la línea tal como viene impresa
     function pdfTextos() {
+      if (pdfLect === 'sin_leer') return { l1: 'PDF sin leer: no se encontró esta línea en el PDF.', l2: '', mal: true };
+      if (pdfLect === 'leida' && pdf.estado !== 'confirmado') return { l1: 'El PDF trae la línea igual que la factura y no informa el empaque: la conversión la deciden el nombre, la prueba de cordura y su respuesta.', l2: pdf.linea_pdf ? 'En el PDF: «' + pdf.linea_pdf + '»' : '', mal: false };
       if (!pdf || !pdf.linea_pdf || pdf.estado === 'sin_pista' || pdf.estado === 'sin_pdf') return { l1: '', l2: '', mal: false };
       const dice = pdf.regla === 'femsa_sub_unidad' ? 'cada unidad cobrada trae ' + num(pdf.factor, 6) : 'el precio por unidad es ' + costoTxt(pdf.precio_pdf);
       const nombre = pdf.factor_texto != null ? 'el nombre dice ' + num(pdf.factor_texto, 6) : 'el nombre no dice nada';
-      const l1 = pdf.estado === 'confirmado' ? 'El PDF confirma que ' + dice + (pdf.difiere ? ' (' + nombre + '; manda el PDF)' : '') + '.' : 'El PDF no alcanza para confirmar la conversión: ' + (pdf.motivo || 'revísela a mano');
+      const l1 = pdf.estado === 'confirmado' ? 'El PDF confirma que ' + dice + (pdf.difiere ? ' (' + nombre + '; manda el PDF)' : '') + '.' : pdf.estado === 'leida' ? 'El PDF trae la línea igual que la factura y no informa el empaque: la conversión la deciden el nombre, la prueba de cordura y su respuesta.' : pdf.estado === 'sin_leer' ? 'PDF sin leer: no se encontró esta línea en el PDF. ' + (pdf.motivo || '') : 'El PDF no alcanza para confirmar la conversión: ' + (pdf.motivo || 'revísela a mano');
       return { l1, l2: 'En el PDF: «' + pdf.linea_pdf + '»', mal: pdf.estado !== 'confirmado' && pdf.regla === 'femsa_sub_unidad' };
     }
     function evaluarSem() {
@@ -872,9 +1058,18 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
       if (!art && ia && ia.nivel === 'verde' && !sug.no_inventario) { const g0 = grupoDeRubro(rubro.value); if (g0 && g0 !== 'unitario') return { nivel: 'verde', razon: 'Entra por su valor a «' + (nombreRubro() || 'el rubro') + '» (' + money(valorLinea()) + ' sin IVA). Claude la revisó: ' + ia.razon }; }
       if (!art) return { nivel: 'ambar', razon: 'No hay un artículo igual todavía: al recibirla se crea uno nuevo en el rubro «' + (nombreRubro() || 'escogido') + '». Mire si no existe ya uno parecido.' };
       if (!Number.isFinite(fv) || fv <= 0) return rojo('Revise la conversión: debe ser mayor que cero.');
+      // Prueba de cordura y línea hermana: se miden antes que nada, también cuando la revisión de precio ya puso la línea en rojo (así la pregunta sabe por qué)
+      const cdc = costoCalculado(), cd = corduraCosto(cdc, ventaDe());
+      let cordTxt = '', hermTxt = '', iaTxt = '';
+      if (iae && !pdfOk && !enColones() && Number(iae.factor) !== fv) iaTxt = iaTexto(fv);
+      if (cd.malo) cordTxt = 'Con la conversión que traía (cada una trae ' + num(fv, 6) + ') el costo sale a ' + costoCorto(cdc) + ' por ' + unidadTxt(art.unidad, 1) + ': el ' + num(cd.pct, 0) + ' % del precio de venta (' + costoCorto(ventaDe()) + ' sin IVA). No es creíble.';
+      if (hermanaConf) hermTxt = textoHerm(hermanaConf, fv);
       const rev = enColones() || (pdfOk && fv === Number(pdf.factor)) ? { aviso: '' } : revisarConversion({ descripcion: l.descripcion, subtotal: l.subtotal_crc, cantidad: l.cantidad, factorActual: fv }, (n) => money(n));
-      if (rev.aviso) return rojo('El precio por unidad no tiene sentido con esta conversión. ' + rev.aviso, true);
+      if (rev.aviso) return { ...rojo('El precio por unidad no tiene sentido con esta conversión. ' + rev.aviso, true), pide: !!(cordTxt || hermTxt || iaTxt), cordTxt, hermTxt, iaTxt };
       const motivos = [];
+      if (cordTxt) motivos.push(cordTxt);
+      if (hermTxt) motivos.push(hermTxt);
+      if (iaTxt) motivos.push(iaTxt);
       if (sug.fuente !== 'memoria') motivos.push(sug.fuente ? 'Es una sugerencia del sistema, no una compra anterior de este proveedor (' + String(FUENTES[sug.fuente] || 'por parecido').replace(/^./, (c) => c.toLowerCase()) + ').' : 'No hay una compra anterior de este proveedor con lo mismo.');
       else if (sug.articulo_id && sug.articulo_id !== art.id) motivos.push('Se cambió el artículo que recordaba el sistema.');
       if (sug.fuente === 'memoria' && sug.factor != null && Number(sug.factor) !== fv && !(pdfOk && Number(pdf.factor) === fv)) motivos.push('La conversión es distinta a la de la vez pasada (' + num(sug.factor, 6) + ').');
@@ -887,28 +1082,59 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
         if (ia.articulo_id && art && ia.articulo_id !== art.id) motivos.push('Claude propone otro artículo.');
       }
       if (unidadReal(l.cantidad, l.unidad).corregida) motivos.push('La factura dice «' + unidadReal(l.cantidad, l.unidad).original + '» pero por los decimales es peso (kg).');
-      if (!costoAviso.hidden && costoAviso.textContent) motivos.push(costoAviso.textContent);
+      if (cd.malo) { /* la cordura ya lo dijo */ }
+      else if (!costoAviso.hidden && costoAviso.textContent) motivos.push(costoAviso.textContent);
       else {
         const r = art && refCosto.get(art.id); const c = costoCalculado(); const hist = r && r.hay ? Number(r.costo_medio_anterior) : 0;
         if (hist > 0 && c > 0 && Number(r.lotes_anteriores) >= 1 && (c / hist > 1.35 || c / hist < 1 / 1.35)) motivos.push('El costo (' + money(c) + ') es ' + num(Math.abs(c / hist - 1) * 100, 0) + ' % ' + (c > hist ? 'más alto' : 'más bajo') + ' que el de las compras anteriores (' + money(hist) + ').');
       }
-      if (motivos.length) return { nivel: 'ambar', razon: motivos.join(' ') };
+      if (motivos.length) return { nivel: 'ambar', razon: motivos.join(' '), pide: cd.malo || !!hermanaConf || !!iaTxt, cordTxt, hermTxt, iaTxt };
       return { nivel: 'verde', razon: 'Igual que la vez pasada con este proveedor: ' + limpiaNombre(art.nombre) + (enColones() ? ', entra por su valor' : ', cada una trae ' + num(fv, 6) + ' ' + unidadTxt(art.unidad, fv)) + '. El precio tiene sentido.' + (ia && ia.nivel === 'verde' ? ' Claude coincide.' : '') };
     }
 
-    /* ----- La fila: estado, lo que se entendió, cantidad y costo, destino y la acción ----- */
-    const semPunto = h('span.rc-punto', { 'aria-hidden': 'true' }), semPalabra = h('span.rc-sem-pal');
-    const leidoNom = h('strong.rc-leido-nom'), leidoPres = h('span.rc-leido-pres'), leidoFac = h('small.rc-leido-fac'), leidoPdf1 = h('small.rc-leido-pdf.rc-leido-pdf1'), leidoPdf2 = h('small.rc-leido-pdf');
-    const cantL1 = h('strong.rc-cant-l1'), cantL2 = h('small.rc-cant-l2');
-    const destL1 = h('strong.rc-dest-l1'), destL2 = h('small.rc-dest-l2');
+    /* ----- Dos vistas de la misma línea (15 dic 2026): fila compacta si está lista; pregunta con dos respuestas calculadas si hay duda ----- */
+    const lPunto = h('span.rc-punto.verde', { 'aria-hidden': 'true' }), lNom = h('strong.rc-leido-nom'), lPres = h('span.rc-leido-pres');
+    const lCant = h('span.rc-l-cant'), lCosto = h('span.rc-l-costo'), lAcc = h('span.rc-l-acc');
+    const vistaLista = h('div.rc-fila-lista', lPunto, h('span.rc-l-nom', lNom, lPres), lCant, lCosto, h('span.rc-l-est', 'lista'), lAcc);
+    const qPunto = h('span.rc-punto', { 'aria-hidden': 'true' }), qNom = h('strong.rc-q-nom'), qDec = h('span.rc-q-dec');
+    const qFac = h('p.rc-q-fac'), qRazon = h('p.rc-q-razon'), opsEl = h('div.rc-ops', { role: 'group', 'aria-label': 'Respuestas posibles de la línea ' + l.linea });
+    const queTit = h('p.rc-q-pregunta'), queEl = h('div.rc-ops.rc-ops-que', { role: 'group', 'aria-label': '¿Qué es la línea ' + l.linea + '?' });
+    const buscaIn = h('input.campo.rc-busca-in', { type: 'text', autocomplete: 'off', placeholder: 'Escriba para buscar el artículo (ej. servilleta)…', 'aria-label': 'Buscar el artículo de la línea ' + l.linea });
+    const buscaRes = h('div.rc-busca-res', { role: 'listbox', hidden: true });
+    const buscaEl = h('div.rc-busca', { hidden: true }, buscaIn, buscaRes);
+    const queBloque = h('div.rc-bloque.rc-bloque-que', { hidden: true }, queTit, buscaEl, queEl);
+    const convTit = h('p.rc-q-pregunta');
+    const convAlerta = h('div.rc-q-alertas', { role: 'status' });
+    const convBloque = h('div.rc-bloque.rc-bloque-conv', { hidden: true }, convTit, convAlerta, opsEl);
+    const qOtra = h('p.rc-q-otra', { hidden: true }), qBloq = h('p.rc-q-bloq', { role: 'alert', hidden: true });
+    const qDest = h('span.rc-q-dest'), qIzq = h('div.rc-q-izq', qDest), qAcc = h('div.rc-q-acc');
+    const vistaPregunta = h('div.rc-pregunta', h('div.rc-q-tit', qPunto, qNom, qDec), qFac, qRazon, queBloque, convBloque, qOtra, qBloq, h('div.rc-q-pie', qIzq, qAcc));
+    let modo = 'lista', fuePregunta = !!(cordura.get(l.linea) && cordura.get(l.linea).pideFijo), opcionTocada = false, aplicando = false, factorInicial = NaN, ops = [];
+    // Prueba de cordura (15 dic 2026): si el costo por unidad no tiene sentido contra lo que se vende, o una línea igual de la misma factura usa otra conversión, la línea es una pregunta
+    // hasta que la persona toque una respuesta. Lo que se encontró al principio se recuerda aunque la respuesta más probable ya sea otra.
+    const antes = cordura.get(l.linea);
+    let pideFijo = !!(antes && antes.pideFijo), hermanaConf = null, hermanaClave = '';
+    const alertas = { cordura: '', hermana: '', ia: '', ...((antes && antes.alertas) || {}) };
+    const guardarCordura = () => cordura.set(l.linea, { pideFijo, alertas: { ...alertas } }); // sobrevive a que la factura se vuelva a pintar (otra línea recibida)
+    const ventaDe = () => { const r = art && refCosto.get(art.id); return r && r.hay && Number(r.precio_venta_sin_iva) > 0 ? Number(r.precio_venta_sin_iva) : 0; };
+    const calcHermana = () => {
+      if (!art || enColones()) return null;
+      const fv = leerFactor();
+      if (!Number.isFinite(fv) || fv <= 0) return null;
+      if (pdfOk && fv === Number(pdf.factor)) return null; // el PDF confirmado manda sobre lo que use otra línea
+      return hermanasDe(l, art ? art.id : null).find((x) => Math.abs(x.factor - fv) > 1e-9) || null;
+    };
+    const textoHerm = (hc, fv) => 'La línea ' + hc.linea + ' de esta factura, igual a esta, usa ' + num(hc.factor, 6) + (hc.recibida ? ' (ya recibida)' : '') + ' y aquí hay ' + num(fv, 6) + '.';
+    // Marca la línea hermana SIN repintar (así todas las líneas de una factura se marcan con lo que cada una traía, antes de que alguna cambie su conversión). Devuelve si cambió.
+    const marcarHermanas = () => {
+      const hc = calcHermana(), k = hc ? hc.linea + ':' + hc.factor : '';
+      hermanaConf = hc;
+      if (hc) { pideFijo = true; if (!alertas.hermana) alertas.hermana = textoHerm(hc, leerFactor()); guardarCordura(); }
+      const cambio = k !== hermanaClave; hermanaClave = k; return cambio;
+    };
+    // «¿Qué es?» (16 dic 2026): las respuestas calculadas de qué artículo o rubro es la línea. queSel = la respuesta tocada (o la más probable ya cargada); queNec se queda una vez que la pregunta se hizo.
+    let queOps = null, queSel = null, queNec = false, propOk = false, aplicandoQue = false, convResp = true, histCosto = 0;
     const destAviso = h('small.rc-dest-aviso', { role: 'status' }); // destino sugerido por la categoría; si se escoge otro, avisa sin bloquear
-    const celdaAcc = h('div.rc-c-acc');
-    const filaEl = h('div.rc-fila',
-      h('div.rc-c-sem', semPunto, semPalabra),
-      h('div.rc-c-leido', h('div.rc-leido-l1', leidoNom, leidoPres), leidoFac, leidoPdf1, leidoPdf2),
-      h('div.rc-c-cant', cantL1, cantL2),
-      h('div.rc-c-dest', destL1, destL2, destAviso),
-      celdaAcc);
     // Botones de acción: «Recibir esta línea» (una sola línea, una sola clave), «No es de inventario» (un toque) y «Cambiar» (abre la fila de una verde)
     const btnUna = h('button.btn.rc-recibir-una', { type: 'button' }, 'Recibir esta línea');
     const aliasInfo = () => (art ? { detalle: l.descripcion, articuloNombre: art.nombre, articuloId: art.id, unidad: art.unidad, factor: Number(leerFactor()), sugerencia: sug } : null);
@@ -963,14 +1189,44 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
     const panel = h('div.rc-panel', { hidden: true },
       h('div.rc-razon-fila', razonL, verMas), masEl, siglaEl,
       h('div.rc-campos', campoRubro, campoCat, artFila, campoConv, costoFila, filaNombre, filaProd, errorRubro),
-      costoAviso, relEl, mas, ayuda, panelAcc, zona);
+      costoAviso, relEl, destAviso, mas, ayuda, panelAcc, zona);
     let abierta = null, tocada = Boolean(memoria.get(l.linea)?.tocada2); // abierta: se abre sola si hay algo que revisar, salvo que la persona la haya abierto o cerrado
     if (memoria.has(l.linea) && memoria.get(l.linea).abierta != null) abierta = memoria.get(l.linea).abierta;
+    const esSegura = () => !pideFijo && !(pdfLect === 'sin_leer' && sug.fuente !== 'memoria') && (sem.nivel === 'verde' || sem.nivel === 'ambar' && !sem.pide && !sug.no_inventario && !sem.bloquea && !!rubro.value && sug.fuente !== 'servicio' && !!(sug.categoria_id || art) && (grupoDeRubro(rubro.value) || (art && grupoDe(cat, art)) || '') !== 'unitario');
     function pintarSem() {
+      marcarHermanas();
       sem = evaluarSem();
+      if (sem.pide) { pideFijo = true; if (sem.cordTxt && !alertas.cordura) alertas.cordura = sem.cordTxt; if (sem.hermTxt && !alertas.hermana) alertas.hermana = sem.hermTxt; if (sem.iaTxt && !alertas.ia) alertas.ia = sem.iaTxt; guardarCordura(); }
       el.dataset.semaforo = sem.nivel;
-      if (!tocada) abierta = sem.nivel === 'ambar' || (sem.nivel === 'rojo' && !sug.no_inventario);
+      // Dos respuestas calculadas (solo presentación): se recalculan con lo último que se sabe (conversión escrita, costo de las compras anteriores)
+      const rc = art && refCosto.get(art.id), hist = rc && rc.hay && Number(rc.lotes_anteriores) >= 1 ? Number(rc.costo_medio_anterior) : 0;
+      histCosto = hist;
+      ops = opcionesDeConversion({ l, art: artConv(), pres, pdf, pdfOk, sug, ia, factorInicial, hist, fmt: costoCorto, unidadFac: uFac(l), venta: ventaDe(), hermana: hermanaConf || (hermanasDe(l, art ? art.id : null)[0] || null), iaEmp: iae });
+      if (!esSegura()) fuePregunta = true;
+      modo = fuePregunta ? 'pregunta' : 'lista';
+      // Qué es la línea: se calcula una vez; la respuesta más probable ya queda cargada (si el estado no la tiene, se aplica) y la persona puede tocar otra
+      if (modo === 'pregunta' && queOps === null && !aplicandoQue) {
+        queOps = calcularQue();
+        const prev = memoria.get(l.linea);
+        queNec = necesitaQue() || !ops.length;
+        if (prev && prev.que) queSel = prev.que === 'otra' ? { id: 'otra', tipo: 'otra' } : queOps.find((o) => o.id === prev.que) || null;
+        else if (queNec && queOps.length && !queOps[0].sinPista && queOps[0].puntaje >= 50) {
+          queSel = queOps[0];
+          if (!estadoCoincide(queSel)) { aplicarQue(queSel); return; }
+        }
+        propOk = !!(prev && prev.propOk);
+      }
+      // Una duda con respuestas posibles arranca con la más probable ya cargada en los campos de siempre; si la persona escoge otra o escribe una conversión, no se vuelve a tocar
+      // (espera a conocer el precio de venta y el costo de antes: sin eso la más probable es una adivinanza)
+      const refListo = !art || enColones() || (refCosto.has(art.id) && refCosto.get(art.id) !== null);
+      if (modo === 'pregunta' && ops.length >= 1 && refListo && !opcionTocada && !aplicando && !memoria.has(l.linea) && Number.isFinite(factorInicial)) {
+        const pr = ops.find((o) => o.probable);
+        if (pr && Math.abs(pr.factor - leerFactor()) > 1e-9) { ponerFactor(pr.factor); guardarEstado(); return; }
+      }
+      el.dataset.modo = modo; el.dataset.opciones = ops.length ? 'si' : 'no';
+      if (!tocada) abierta = false; // 16 dic 2026: nada se abre solo; los campos están detrás de «Cambiar»
       razonL.textContent = frase(sem.razon);
+      razonL.hidden = false;
       // Lo largo (la razón completa, lo que sugiere el sistema, la propuesta de Claude) queda detrás de «ver más»
       const completa = sem.razon.length > frase(sem.razon).length;
       poner(masEl, completa ? h('p.rc-razon-full', sem.razon) : null, sugTxt ? h('p.inv-sug' + (sug.no_inventario ? '.no-inv' : ''), h('span.inv-sug-et', 'Sugerencia: '), sugTxt) : null, iaEl);
@@ -989,30 +1245,166 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
       panel.hidden = !abierta;
       avisarCambio.forEach((fn) => fn());
     }
+    // «₡» en su propia columna y las cifras alineadas a la derecha (mismo estilo que el resto del texto)
+    const monto = (txt, sufijo) => h('span.rc-mon', h('i', '₡'), h('b', String(txt).replace(/^-?₡/, '')), sufijo ? h('small', sufijo) : null);
     function pintarFila() {
-      semPunto.className = 'rc-punto ' + sem.nivel;
-      semPalabra.textContent = sug.no_inventario && sem.nivel === 'rojo' ? 'No es de inventario' : ({ verde: 'Segura', ambar: 'Revisar', rojo: 'Falta algo' })[sem.nivel];
-      const nom = art && !enColones() ? limpiaNombre(art.nombre) : ia && ia.articulo && !enColones() ? ia.articulo : pres.nombre;
-      leidoNom.textContent = nom;
+      const nom = art && !enColones() ? limpiaNombre(art.nombre) : ia && ia.articulo && !enColones() ? ia.articulo : nombreBonito;
       // Si el PDF contradice el empaque que dice el nombre (8U y el PDF cobra unidades sueltas), no se repite el empaque del nombre en la fila
       const presTxt = pdfOk && pdf.difiere ? pres.texto.split(' · ').filter((x) => !/^(caja|bolsa|fardo|bulto|paquete|empaque) de \d+$/.test(x)).join(' · ') : pres.texto;
-      const extra = art && !enColones() && !presTxt.includes('de ') && Number(leerFactor()) > 1 ? 'cada ' + (uFac(l) || 'unidad').toLowerCase() + ' trae ' + num(leerFactor(), 6) : '';
-      leidoPres.textContent = [presTxt, extra].filter(Boolean).length ? ' · ' + [presTxt, extra].filter(Boolean).join(' · ') : '';
-      leidoFac.textContent = 'Línea ' + l.linea + ' · en la factura: «' + l.descripcion + '»' + (pdf && pdf.codigo ? ' · código del proveedor ' + pdf.codigo : '');
-      const pt = pdfTextos();
-      leidoPdf1.textContent = pt.l1; leidoPdf1.hidden = !pt.l1; leidoPdf1.className = 'rc-leido-pdf rc-leido-pdf1' + (pt.mal ? ' mal' : '');
-      leidoPdf2.textContent = pt.l2; leidoPdf2.hidden = !pt.l2;
-      cantL1.textContent = num(l.cantidad, 3) + ' ' + uFac(l) + ' × ' + costoTxt(l.costo_unitario_factura);
-      const c = costoCalculado(), r = art && refCosto.get(art.id), v = r && r.hay ? Number(r.precio_venta_sin_iva) : 0;
+      const c = costoCalculado();
       const entran = art && !enColones() ? Number(l.cantidad) * Number(leerFactor()) : 0;
-      cantL2.textContent = enColones() ? 'Entra por su valor: ' + money(valorLinea()) + ' sin IVA' : art && c != null && c > 0 ? (entran > 0 ? 'Entran ' + num(entran, 3) + ' ' + unidadTxt(art.unidad, entran) + ' · ' : '') + costoTxt(c) + ' por ' + unidadTxt(art.unidad, 1) + (v > 0 ? ' · ' + num(c / v * 100, 0) + ' % del precio de venta' : '') : 'sin IVA';
-      const g = bolsa || grupoDeRubro(rubro.value);
+      const bolsaTxt = bolsa || grupoDeRubro(rubro.value);
       const donde = ubic.value ? (ubic.selectedOptions[0]?.textContent || '') : '';
-      destL1.textContent = nombreRubro() || (sug.no_inventario ? 'No es de inventario (sugerido)' : 'Falta escoger el rubro');
-      destL1.classList.toggle('falta', !nombreRubro() && !sug.no_inventario);
-      destL2.textContent = [GRUPOS[g] || '', donde].filter(Boolean).join(' · ') || ' ';
+      // Fila compacta (línea lista)
+      lPunto.className = 'rc-punto ' + sem.nivel;
+      // 15 dic 2026 (Emil): lo primero que se ve es el producto TAL COMO LO DICE LA FACTURA; a dónde entra (artículo o rubro) va aparte, en su propia línea
+      const textoFactura = String(l.descripcion || '').replace(/\s+/g, ' ').trim();
+      const destinoTxt = nom && textoFactura.toLowerCase() !== String(nom).toLowerCase() ? nom : '';
+      lNom.textContent = textoFactura || nom;
+      lPres.textContent = '';
+      if (destinoTxt) lPres.replaceChildren(h('small.rc-entra', 'Entra como: ', h('b', destinoTxt), presTxt && !(art && !enColones()) ? ' · ' + presTxt : ''));
+      else lPres.textContent = art && !enColones() ? '' : presTxt ? ' · ' + presTxt : '';
+      lCant.textContent = art && !enColones() && entran > 0 ? num(entran, 3) + ' ' + unidadTxt(art.unidad, entran) : num(l.cantidad, 3) + ' ' + uFac(l);
+      lCosto.replaceChildren(enColones() ? monto(money(valorLinea()), 'en total') : c != null && c > 0 ? monto(costoTxt(c), 'cada una') : '');
+      // Pregunta (línea con duda): «¿Qué es?» y «¿Cuánto entra?», cada una con sus respuestas ya calculadas y un solo botón al final
+      qPunto.className = 'rc-punto ' + sem.nivel;
+      qNom.textContent = String(l.descripcion || '').replace(/\s+/g, ' ').trim() || nom;
+      qDec.textContent = ' · ' + ((queSel ? queSel.tipo === 'no_inv' : sug.no_inventario && sem.nivel === 'rojo') ? 'parece que no es de inventario' : 'hay que decidir');
+      const pd = unidadDelPdf(pdf, l.cantidad), pdfTxt = pd ? pd.texto : pdf && pdf.linea_pdf && pdf.estado !== 'sin_pdf' && pdf.estado !== 'sin_pista' ? String(pdf.linea_pdf).slice(0, 48) : '';
+      const paq = /(caja|bolsa|fardo|bulto|paquete|empaque) de \d+/.exec(pres.texto || '');
+      qFac.replaceChildren('La factura dice: ', h('strong', num(l.cantidad, 3) + ' ' + uFac(l) + ' × ' + costoTxt(l.costo_unitario_factura)), paq ? ' (el nombre dice «' + paq[0] + '»)' : '', pdfTxt ? ' · el PDF dice «' + pdfTxt + '»' : '');
+      qRazon.textContent = ''; qRazon.hidden = true;
+      pintarQue();
+      const elegida = pintarConv(nom);
+      qBloq.hidden = !sem.bloquea; qBloq.textContent = qBloq.hidden ? '' : frase(sem.razon);
+      const sinNoInv = queSel && queSel.tipo === 'no_inv';
+      if (sinNoInv) rotular(btnUna, 'Recibir esta línea');
+      else rotular(btnUna, queNec && queSel && queSel.tipo !== 'otra' ? 'Recibir como ' + nom + (ops.length > 1 && elegida ? ', ' + elegida.titulo : '') : ops.length && elegida ? 'Recibir ' + elegida.titulo : 'Recibir esta línea');
+      rotular(ignorarBtn, sinNoInv ? 'Marcar «No es de inventario»' : 'No es de inventario');
+      qDest.textContent = sinNoInv ? 'Es un gasto o consumible: no entra a la bodega' : nombreRubro() ? 'Va a ' + [donde, nombreRubro(), GRUPOS[bolsaTxt] || ''].filter(Boolean).join(' · ') : sug.no_inventario ? 'No es de inventario (sugerido)' : '';
       pintarDestinoSugerido();
     }
+    // Lo que se necesita para poder recibir la línea: haber contestado «¿Qué es?» y, si el costo es raro, haber confirmado la propuesta
+    const respondida = () => (!queNec || !!queSel) && convResp && !sem.bloquea;
+
+    /* ----- «¿Qué es?»: artículo, rubro o «No es de inventario» ----- */
+    // Artículo que se usaría para saber la unidad: el escogido, o uno nuevo por unidad si el rubro es de unitarios (bebidas)
+    function artConv() { return art || (grupoDeRubro(rubro.value) === 'unitario' ? { id: '', nombre: pres.nombre, unidad: unidadSugerida(uFac(l)) } : null); }
+    // Cuando hace falta preguntar: nada escogido, sugerencia débil (solo por CABYS), «No es de inventario» sugerido o Claude propone otro artículo
+    function necesitaQue() {
+      if (sug.no_inventario || !art || !rubro.value) return true;
+      if (['cabys', 'articulo_cabys', 'memoria_cabys', 'servicio'].includes(sug.fuente)) return true;
+      return !!(ia && ia.articulo_id && ia.articulo_id !== art.id);
+    }
+    const ubicNombre = (id) => (cat.ubicaciones || []).find((u) => u.id === id)?.nombre || '';
+    const destinoDe = (catId, a) => { const rb = (cat.categorias || []).find((x) => x.id === catId); const ub = ubicNombre(ubicacionPorOmision(a || { categoria_id: catId })); return ['Va a ' + (ub || 'una bodega por definir'), rb ? rb.nombre : ''].filter(Boolean).join(' · '); };
+    function calcularQue() {
+      const c = [], ya = new Set();
+      const mete = (o) => { if (ya.has(o.id)) return; ya.add(o.id); c.push(o); };
+      const pOrigen = { memoria: 100, alias: 95, nombre: 90, memoria_cabys: 70, articulo_cabys: 62, cabys: 55 };
+      const delSistema = (a, base, why) => mete({ id: 'a:' + a.id, tipo: 'art', art: a, puntaje: base + (art && art.id === a.id ? 30 : 0), titulo: 'Es ' + limpiaNombre(a.nombre), destino: destinoDe(a.categoria_id, a), por: why });
+      if (sug.no_inventario) mete({ id: 'no', tipo: 'no_inv', puntaje: sug.fuente === 'memoria' ? 96 : 84, titulo: 'No es de inventario', destino: 'Es un gasto o consumible: no entra a la bodega', por: sug.fuente === 'memoria' ? 'así se marcó la vez pasada' : sug.fuente === 'servicio' ? 'parece un servicio' : 'por su CABYS normalmente no lo es' });
+      const aSug = sug.articulo_id ? articulos.find((a) => a.id === sug.articulo_id) || (art && art.id === sug.articulo_id ? art : null) : null;
+      if (aSug) delSistema(aSug, pOrigen[sug.fuente] || 50, String(FUENTES[sug.fuente] || 'lo propone el sistema').replace(/^./, (x) => x.toLowerCase()));
+      if (ia && ia.articulo_id) { const aIa = articulos.find((a) => a.id === ia.articulo_id); if (aIa) delSistema(aIa, ia.nivel === 'verde' ? 80 : 58, 'lo propone Claude'); }
+      if (art && !aSug) delSistema(art, 66, 'lo que ya estaba cargado');
+      const rubroId = sug.categoria_id || (art && art.categoria_id) || rubro.value || '';
+      for (const x of articulosParecidos(l.descripcion, articulos, { categoriaId: rubroId, max: 2 })) delSistema(x.art, Math.min(x.puntaje, 75), 'se parece en el nombre a «' + l.descripcion.slice(0, 40) + '»');
+      const rb = rubroId && (cat.categorias || []).find((x) => x.id === rubroId && x.activo !== false);
+      if (rb) {
+        const nuevoUnit = rb.grupo === 'unitario';
+        mete({ id: 'r:' + rb.id, tipo: 'rubro', rubroId: rb.id, grupo: rb.grupo, puntaje: (!art && rubro.value === rb.id ? 66 : 56), titulo: 'Es ' + (nuevoUnit ? nombreBonito + ' (producto nuevo)' : rb.nombre), destino: destinoDe(rb.id), por: nuevoUnit ? 'es del rubro «' + rb.nombre + '» por su CABYS' : 'se lleva por su valor en «' + rb.nombre + '», por su CABYS' });
+      }
+      c.sort((x, y) => y.puntaje - x.puntaje);
+      const reales = c.filter((o) => o.tipo !== 'no_inv');
+      if (!reales.length && c.length) return c.slice(0, 1);
+      if (!reales.length) return [{ id: 'no', tipo: 'no_inv', puntaje: 10, sinPista: true, titulo: 'No es de inventario', destino: 'Es un gasto o consumible: no entra a la bodega', por: 'por si es un repuesto, herramienta o servicio' }];
+      return c.slice(0, 2);
+    }
+    function estadoCoincide(o) {
+      if (o.tipo === 'no_inv') return true;
+      if (o.tipo === 'art') return !!art && art.id === o.art.id;
+      return (!art && rubro.value === o.rubroId) || (!!art && art.categoria_id === o.rubroId && enColones());
+    }
+    // Contestar «¿Qué es?»: pone ese artículo o rubro en los campos de siempre (los mismos de «Cambiar»)
+    function aplicarQue(o) {
+      aplicandoQue = true;
+      try {
+        queSel = o;
+        if (o.tipo === 'art') { if (!art || art.id !== o.art.id) { art = o.art; opcionTocada = false; pintarArticulo(true); } }
+        else if (o.tipo === 'rubro') {
+          if (art && !(art.categoria_id === o.rubroId && enColones())) { art = null; opcionTocada = false; pintarArticulo(true); }
+          if (rubro.value !== o.rubroId) { buscar.value = o.rubroId; buscar.dispatchEvent(new Event('change')); }
+          pintarBolsa(); pintarBotones();
+        }
+      } finally { aplicandoQue = false; }
+      cambio(); guardarEstado(); pintarSem();
+    }
+    function pintarQue() {
+      const ver = queNec && !!queOps && queOps.length > 0;
+      queBloque.hidden = !ver; if (!ver) return;
+      const sinPista = queOps[0].sinPista;
+      queTit.textContent = sinPista ? '¿Qué es esto?' : '¿Qué es?';
+      buscaEl.hidden = !sinPista;
+      const foco = queEl.contains(document.activeElement) ? [...queEl.children].indexOf(document.activeElement) : -1;
+      const otraSel = !!queSel && queSel.tipo === 'otra';
+      const tarjeta = (o, i) => { const sel = queSel && queSel.id === o.id; return h('button.rc-op.rc-op-que' + (sel ? '.elegida' : '') + (i === 0 && !sinPista ? '.probable' : ''), { type: 'button', 'aria-pressed': String(!!sel), onclick: () => aplicarQue(o) },
+        h('span.rc-op-tag' + (i === 0 && !sinPista ? '' : '.vacio'), i === 0 && !sinPista ? 'La más probable' : ' '),
+        h('strong.rc-op-tit', o.titulo), h('span.rc-op-l', o.destino), h('span.rc-op-l', o.por ? 'Por qué: ' + o.por : ' '),
+        h('span.rc-op-sel', sel ? 'Elegida' : 'Elegir esta')); };
+      const otra = h('button.rc-op.rc-op-que.rc-op-otra' + (otraSel ? '.elegida' : ''), { type: 'button', 'aria-pressed': String(otraSel), onclick: () => { queSel = { id: 'otra', tipo: 'otra' }; tocada = true; abierta = true; guardarEstado(); pintarSem(); } },
+        h('span.rc-op-tag.vacio', ' '), h('strong.rc-op-tit', 'Otra cosa'), h('span.rc-op-l', 'Escoger yo el artículo o el rubro'), h('span.rc-op-l', ' '), h('span.rc-op-sel', otraSel ? 'Elegida' : 'Elegir esta'));
+      queEl.className = 'rc-ops rc-ops-que' + (queOps.length === 1 ? ' dos' : '');
+      queEl.replaceChildren(...queOps.map(tarjeta), otra);
+      if (foco >= 0) queEl.children[foco]?.focus({ preventScroll: true });
+    }
+    // Buscador compacto (solo cuando no hay ninguna respuesta calculable): escribir y tocar el artículo
+    buscaIn.addEventListener('input', () => {
+      const t = norm(buscaIn.value);
+      if (t.length < 2) { buscaRes.hidden = true; return; }
+      const lis = articulos.filter((a) => a.activo !== false && a.unidad !== 'colon' && norm(a.nombre).includes(t)).slice(0, 5);
+      buscaRes.replaceChildren(...(lis.length ? lis.map((a) => h('button.btn.rc-busca-op', { type: 'button', role: 'option', onclick: () => { buscaRes.hidden = true; buscaIn.value = ''; aplicarQue({ id: 'a:' + a.id, tipo: 'art', art: a, titulo: 'Es ' + limpiaNombre(a.nombre) }); } }, h('strong', limpiaNombre(a.nombre)), h('small', ' · ' + (destinoDe(a.categoria_id, a))))) : [h('p.tenue.rc-busca-no', 'No hay un artículo con ese nombre. Toque «Otra cosa» para crearlo en un rubro.')]));
+      buscaRes.hidden = false;
+    });
+
+    /* ----- «¿Cuánto entra?»: la conversión (dos respuestas, o una propuesta para confirmar) ----- */
+    // Devuelve la respuesta elegida (o null)
+    function pintarConv(nom) {
+      const ac = artConv(), fv = leerFactor();
+      const elegida0 = ops.find((o) => Number.isFinite(fv) && Math.abs(o.factor - fv) < 1e-9) || null;
+      const raro = ops.length === 1 && histCosto > 0 && (ops[0].costo / histCosto > 1.35 || ops[0].costo / histCosto < 1 / 1.35);
+      const exige = raro || pideFijo;
+      const elegida = exige && !propOk ? null : elegida0;
+      const personal = !!ops.length && !elegida0 && Number.isFinite(fv);
+      convResp = !ops.length || (exige ? propOk || personal : true);
+      const hayExtra = !!ac && (sem.bloquea || raro || pideFijo) && ops.length <= 1;
+      const ver = modo === 'pregunta' && (ops.length > 0 || hayExtra) && (!queNec || !!queSel);
+      convBloque.hidden = !ver; if (!ver) { qOtra.hidden = true; qOtra.textContent = ''; return elegida; }
+      convTit.textContent = raro ? 'El costo se aleja de lo de siempre. ¿Es así?' : pideFijo ? '¿Cuánto entra?' : ops.length === 1 ? '¿Es así?' : '¿Cuánto entra?';
+      convAlerta.replaceChildren(...(exige && !propOk ? [alertas.cordura ? h('p.rc-q-alerta.mal', alertas.cordura) : null, alertas.hermana ? h('p.rc-q-alerta.herm', alertas.hermana) : null, alertas.ia ? h('p.rc-q-alerta.ia', alertas.ia) : null].filter(Boolean) : []));
+      const foco = opsEl.contains(document.activeElement) ? [...opsEl.children].indexOf(document.activeElement) : -1;
+      opsEl.className = 'rc-ops' + (ops.length + (hayExtra ? 1 : 0) === 1 ? ' uno' : '');
+      const tarjetas = ops.map((o) => h('button.rc-op' + (o === elegida ? '.elegida' : '') + (o.probable ? '.probable' : '') + (o.anomala ? '.anomala' : ''), { type: 'button', 'aria-pressed': String(o === elegida), onclick: () => elegirOpcion(o) },
+        h('span.rc-op-tag' + (o.probable ? '' : '.vacio'), o.unica ? 'Lo que entendí' : o.probable ? 'La más probable' : ' '),
+        h('strong.rc-op-tit', o.titulo),
+        h('span.rc-op-l', o.entra),
+        h('span.rc-op-l', costoCorto(o.costo) + ' por ' + unidadTxt(ac.unidad, 1)),
+        h('span.rc-op-l' + (o.tono ? '.' + o.tono : ''), o.compara),
+        h('span.rc-op-l' + (o.ventaTono ? '.' + o.ventaTono : ''), o.venta || ' '),
+        h('span.rc-op-sel', o === elegida ? 'Elegida' : o.unica ? 'Sí, es así' : 'Elegir esta')));
+      if (hayExtra) tarjetas.push(h('button.rc-op.rc-op-otra', { type: 'button', onclick: () => { tocada = true; abierta = true; guardarEstado(); pintarSem(); } },
+        h('span.rc-op-tag.vacio', ' '), h('strong.rc-op-tit', 'Revisar cuántas trae'), h('span.rc-op-l', 'Escribir la conversión yo mismo'), h('span.rc-op-l', ' '), h('span.rc-op-l', ' '), h('span.rc-op-l', ' '), h('span.rc-op-sel', 'Abrir «Cambiar»')));
+      opsEl.replaceChildren(...tarjetas);
+      if (foco >= 0) opsEl.children[foco]?.focus({ preventScroll: true });
+      qOtra.hidden = !personal; qOtra.textContent = qOtra.hidden ? '' : 'Está cargada otra conversión: cada «' + (uFac(l) || 'unidad') + '» trae ' + num(fv, 6) + '. Escoja una de las respuestas o siga con esa.';
+      return elegida;
+    }
+    // Escoger una de las dos respuestas: fija la conversión (y con ella la cantidad y el costo) en los mismos campos de siempre
+    function ponerFactor(f) {
+      aplicando = true;
+      try { factor.value = String(f).replace('.', ','); factor.dispatchEvent(new Event('input', { bubbles: true })); } finally { aplicando = false; }
+    }
+    function elegirOpcion(o) { opcionTocada = true; propOk = true; ponerFactor(o.factor); guardarEstado(); pintarSem(); }
     // El destino por norma sale de la categoría del artículo (fact.inv_categorias.entrada, la misma columna que usa la base para sugerir): bebidas, helados, pulpería, medicinas, snacks, galletas y caramelos a Local Soda; el resto a Bodega central.
     // Si la persona escoge otro lugar no se le impide nada: solo se le dice cuál era el sugerido y se le ofrece volver a él con un toque.
     function pintarDestinoSugerido() {
@@ -1026,17 +1418,18 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
         h('button.btn.chico.rc-dest-volver', { type: 'button', onclick: () => { ubic.value = sugerido; ubic.dispatchEvent(new Event('change')); } }, 'Usar ' + nomUb(sugerido)));
     }
     function pintarAccion() {
-      const principal = sem.nivel === 'verde' ? btnCambiar : (sem.nivel === 'rojo' && sug.no_inventario) ? ignorarBtn : btnUna;
       // Si la IA sugiere «No es de inventario» (roja), la persona manda: también puede decir que sí es de inventario
-      const sugeridaNo = sem.nivel === 'rojo' && sug.no_inventario;
-      if (sugeridaNo) celdaAcc.replaceChildren(principal, btnCambiar); else celdaAcc.replaceChildren(principal);
+      const sugeridaNo = modo === 'pregunta' && queNec ? !!queSel && queSel.tipo === 'no_inv' : sem.nivel === 'rojo' && sug.no_inventario;
+      btnCambiar.textContent = abierta ? 'Cerrar' : sugeridaNo ? 'Sí es de inventario' : modo === 'pregunta' && queNec ? 'Cambiar a mano' : 'Cambiar';
+      let principal;
+      if (modo === 'lista') { principal = btnCambiar; lAcc.replaceChildren(btnCambiar); qAcc.replaceChildren(); }
+      else { principal = sugeridaNo ? ignorarBtn : btnUna; qIzq.append(btnCambiar); qAcc.replaceChildren(principal); }
       panelAcc.replaceChildren(...[btnUna, ignorarBtn].filter((b) => b !== principal));
-      btnCambiar.textContent = abierta ? 'Cerrar' : sugeridaNo ? 'Sí es de inventario' : 'Cambiar';
       btnUna.classList.toggle('primario', principal === btnUna);
       ignorarBtn.classList.toggle('primario', principal === ignorarBtn);
-      if (!btnUna.dataset.ocupado) btnUna.disabled = !!sem.bloquea;
+      if (!btnUna.dataset.ocupado) btnUna.disabled = modo === 'pregunta' ? !respondida() : !!sem.bloquea;
     }
-    const el = h('article.inv-linea.rc-lin', { 'data-linea': l.linea, role: 'listitem' }, filaEl, panel);
+    const el = h('article.inv-linea.rc-lin', { 'data-linea': l.linea, role: 'listitem' }, vistaLista, vistaPregunta, panel);
 
     function ponerUnidadCant() { const u = el.querySelector('.inv-campo-cant .inv-unidad'); if (u && enColones()) u.textContent = '₡ sin IVA'; }
     function pintarArticulo(cambiar) {
@@ -1056,6 +1449,7 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
       // El nombre puede decir «8U» y la factura cobrar cada unidad suelta: si con ese número el costo por litro no es creíble y con 1 sí, se empieza en 1 (y se explica)
       notaAuto = '';
       if (pdfOk && !enColones()) { fac = Number(pdf.factor); } // decisión 12 nov 2026: si el PDF confirma cuántas unidades trae la línea, manda el PDF sobre la memoria de la vez pasada
+      else if (iaAlta && !enColones() && !(mismo && sug.factor != null && sug.fuente === 'memoria') && sug.factor_sugerido == null) { fac = Number(iae.factor); } // alta + cita del PDF: parte de ahí (sigue pasando por la prueba de cordura)
       else if (!(mismo && sug.factor != null && sug.fuente === 'memoria') && fac !== 1) { const r0 = revisarConversion({ descripcion: l.descripcion, subtotal: l.subtotal_crc, cantidad: l.cantidad, factorActual: fac }, (n) => money(n)); fac = r0.factor; if (r0.cambiado) notaAuto = r0.aviso; }
       factor.value = String(fac).replace('.', ',');
       if (!cantidadTocada) cantidad.poner(Math.round(Number(l.cantidad) * fac * 1000) / 1000);
@@ -1100,8 +1494,15 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
       const rev = enColones() || (pdfOk && fv === Number(pdf.factor)) ? { aviso: '' } : revisarConversion({ descripcion: l.descripcion, subtotal: l.subtotal_crc, cantidad: l.cantidad, factorActual: fv }, (n) => money(n));
       // Si la persona escribió una conversión creíble no se le dice nada; si no lo es, se le explica con la cifra (no se cambia lo que escribió)
       const soloNota = !(rev.aviso && !rev.cambiado); avisoConv.textContent = rev.aviso && !rev.cambiado ? rev.aviso : (fv === 1 ? notaAuto : ''); avisoConv.classList.toggle('nota', soloNota && !!avisoConv.textContent); avisoConv.hidden = !avisoConv.textContent;
-      factorEco.textContent = 'La factura dice ' + num(l.cantidad, 3) + ' × ' + num(fv, 6) + ' = ' + (art ? cantR(Math.round(Number(l.cantidad) * fv * 1000) / 1000, art.unidad) : num(Number(l.cantidad) * fv, 3)) + '. Si llegó menos, corrija la cantidad.';
+      factorEco.textContent = 'La factura dice ' + num(l.cantidad, 3) + ' × ' + num(fv, 6) + ' = ' + (art ? cantR(Math.round(Number(l.cantidad) * fv * 1000) / 1000, art.unidad) : num(Number(l.cantidad) * fv, 3)) + ' en total. ' + (Number(l.cantidad) > 1 ? 'Este número es POR CADA «' + (uFac(l) || 'unidad') + '», no el total: si cada una es 1 artículo, deje 1. ' : '') + 'Si llegó menos, corrija la cantidad.';
       pintarSem();
+    }
+    // 4 dic 2026: lo que entra en total (cantidad × costo) siempre a la vista y contra el neto de la factura, para ver de un vistazo que el monto completo entra
+    function totalEntra(c) {
+      const q = cantidad.leer(), t = Number.isFinite(q) && c != null ? Math.round(q * c * 100) / 100 : null;
+      if (t == null) return '';
+      const dif = Math.round((t - valorLinea()) * 100) / 100;
+      return ' · Total que entra ' + money(t) + ' sin IVA' + (Math.abs(dif) <= Math.max(1, Number(l.cantidad) * 0.5) ? ' (igual a la factura)' : ' (la factura dice ' + money(valorLinea()) + ': hay ' + money(Math.abs(dif)) + (dif < 0 ? ' menos' : ' más') + ' que entra)');
     }
     function costoCalculado() {
       if (enColones()) return 1; // 25 nov 2026: entra por su valor, el costo es ₡1 por colón; el factor de empaque del texto («paq 100 unds») no cuenta
@@ -1123,7 +1524,7 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
       const id = art.id;
       if (!refCosto.has(id)) {
         refCosto.set(id, null);
-        inv.costoReferencia(id).then((r) => { refCosto.set(id, r || { hay: false }); if (art && art.id === id) revisarCosto(costoCalculado()); }).catch(() => refCosto.set(id, { hay: false }));
+        refProm.set(id, inv.costoReferencia(id).then((r) => { refCosto.set(id, r || { hay: false }); if (art && art.id === id) revisarCosto(costoCalculado()); }).catch(() => { refCosto.set(id, { hay: false }); }));
         return;
       }
       const r = refCosto.get(id);
@@ -1143,7 +1544,7 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
       if (t) { costoAviso.textContent = t; costoAviso.hidden = false; }
       pintarSem();
     }
-    factor.addEventListener('input', () => { cantidadTocada = false; const fv = leerFactor(); if (Number.isFinite(fv) && fv > 0) cantidad.poner(Math.round(Number(l.cantidad) * fv * 1000) / 1000); pintarFactor(); pintarCosto(); cambio(); });
+    factor.addEventListener('input', () => { if (!aplicando) opcionTocada = true; cantidadTocada = false; const fv = leerFactor(); if (Number.isFinite(fv) && fv > 0) cantidad.poner(Math.round(Number(l.cantidad) * fv * 1000) / 1000); pintarFactor(); pintarCosto(); cambio(); });
     // Sin artículo todavía: se crea con el nombre y el rubro de esta línea (o se usa el que ya tenga ese nombre) y se llenan solos la categoría, dónde se guarda y el vencimiento
     async function asegurarArticulo() {
       if (art) return true;
@@ -1161,7 +1562,10 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
         ctx.articulos.olvidar();
         articulos = await ctx.articulos.lista(true);
         art = articulos.find((a) => a.id === nuevo.id) || nuevo;
-        pintarArticulo(true); guardarEstado();
+        const facPrevio = factor.value, tocoPrevio = opcionTocada, cantTocada = cantidadTocada;
+        pintarArticulo(true);
+        if (tocoPrevio && facPrevio !== factor.value) { ponerFactor(Number(String(facPrevio).replace(',', '.'))); opcionTocada = true; cantidadTocada = cantTocada; }
+        guardarEstado();
         return true;
       } catch (e) { errorRubro.textContent = (e && e.message) || 'No se pudo crear el artículo. Intente de nuevo.'; return false; }
       finally { rubro.disabled = nombreNuevo.disabled = false; }
@@ -1181,11 +1585,12 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
       });
       if (!elegido) return;
       art = elegido.a || articulos.find((a) => a.id === elegido.id) || null;
+      opcionTocada = false; if (queNec) queSel = { id: 'otra', tipo: 'otra' };
       pintarArticulo(true);
       cambio(); guardarEstado();
     }
     function guardarEstado() {
-      memoria.set(l.linea, { art, factor: factor.value, cantidad: cantidad.leer(), tocada: cantidadTocada, ubic: ubic.value, vence: vence.value, editada: venceEditada, noVence: noVence.checked, costoAbierto: costoDet.open, costo: costoInput.value, abierta, tocada2: tocada });
+      memoria.set(l.linea, { art, factor: factor.value, cantidad: cantidad.leer(), tocada: cantidadTocada, ubic: ubic.value, vence: vence.value, editada: venceEditada, noVence: noVence.checked, costoAbierto: costoDet.open, costo: costoInput.value, abierta, tocada2: tocada, que: queSel ? queSel.id : null, propOk });
     }
     function problema() {
       if (!art) return 'Línea ' + l.linea + ': escoja el artículo.';
@@ -1220,10 +1625,21 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
     }
     // Sin artículo escogido y sin conversión sugerida, el campo no se deja vacío: si el texto no trae presentación, cada unidad de la factura es una unidad del artículo (1)
     if (!art && !String(factor.value).trim()) { factor.value = String(sug.factor_sugerido != null ? sug.factor_sugerido : 1).replace('.', ','); pintarFactor(); pintarCosto(); }
+    factorInicial = leerFactor();
     pintarSem();
     el.addEventListener('change', () => setTimeout(pintarBotones, 0));
     el.addEventListener('input', guardarEstado); el.addEventListener('change', guardarEstado); costoDet.addEventListener('toggle', guardarEstado);
     btnCambiar.addEventListener('click', guardarEstado);
+    // Cómo se leyó esta línea, para «Ver cómo leí la factura»: lo que dice la factura, lo que dice el PDF y por qué quedó lista o con duda
+    function leyo() {
+      const pt = pdfTextos();
+      return h('li', h('strong', 'Línea ' + l.linea + ': ' + l.descripcion),
+        h('small', 'En la factura: ' + num(l.cantidad, 3) + ' ' + uFac(l) + ' a ' + costoTxt(l.costo_unitario_factura) + ' cada una, sin IVA' + (pdf && pdf.codigo ? ' · código del proveedor ' + pdf.codigo : '') + (l.cabys ? ' · CABYS ' + l.cabys : '')),
+        pt.l1 ? h('small', pt.l1) : null, pt.l2 ? h('small', pt.l2) : null,
+        h('small', (modo === 'lista' ? 'Lista: ' : 'Duda: ') + sem.razon),
+        sugTxt ? h('small', 'Sugerencia del sistema: ' + sugTxt) : null,
+        ia ? h('small', 'Claude (' + iaModelo + '): ' + ia.razon) : null);
+    }
     return {
       el,
       semaforo: () => sem,
@@ -1231,7 +1647,15 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
       porColones: () => { const g = grupoDeRubro(rubro.value) || (art && grupoDe(cat, art)) || ''; return !!g && g !== 'unitario'; },
       sugerida: () => !!rubro.value && !sug.no_inventario && sug.fuente !== 'servicio' && !!(sug.categoria_id || art),
       // Segura = lo que «Aceptar las líneas seguras» recibe: las verdes y la comida preparada o suministro con rubro sugerido (entran por su valor: no hay conversión que revisar)
-      segura: () => sem.nivel === 'verde' || (sem.nivel === 'ambar' && !sug.no_inventario && !sem.bloquea && !!rubro.value && sug.fuente !== 'servicio' && !!(sug.categoria_id || art) && (grupoDeRubro(rubro.value) || (art && grupoDe(cat, art)) || '') !== 'unitario'),
+      segura: esSegura,
+      enLista: () => modo === 'lista',
+      // Para la prueba de cordura y las líneas hermanas de la misma factura
+      articuloId: () => (art ? art.id : null),
+      factorActual: () => (art && !enColones() ? leerFactor() : NaN),
+      referencias: () => (art && refProm.get(art.id)) || Promise.resolve(),
+      marcarHermanas, repintar: () => pintarSem(),
+      revisarHermanas: () => { if (marcarHermanas()) pintarSem(); },
+      leyo,
       tieneArticulo: () => !!art,
       aliasInfo,
       preparar: asegurarArticulo,
@@ -1258,7 +1682,7 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
         h('span.chip.ok', 'Recibida'),
         h('div.rc-dec-txt', h('strong', 'Línea ' + l.linea + ': ' + l.descripcion),
           h('small', `${limpiaNombre(r.articulo) || 'Artículo'}: ${cantR(r.cantidad, r.unidad)} a ${r.ubicacion || 'sin dato'}` + '' + (r.costo_unitario != null && r.unidad !== 'colon' ? ', ' + costoTxt(r.costo_unitario) + ' por ' + unidadTxt(r.unidad, 1) + ' sin IVA' : '') + quien),
-          r.lote_estado && r.lote_estado !== 'activo' ? h('small.tenue', 'El lote está ' + ({ agotado: 'agotado (ya se usó todo)', vencido: 'vencido', anulado: 'anulado' })[r.lote_estado] + (r.lote_cantidad_actual != null ? ' · quedan ' + cantR(r.lote_cantidad_actual, r.unidad) : '') + '.') : null),
+          r.lote_estado && r.lote_estado !== 'activo' ? h('small.tenue', 'El lote está ' + ({ agotado: 'agotado (ya se usó todo)', vencido: 'con el plazo cumplido', anulado: 'anulado' })[r.lote_estado] + (r.lote_cantidad_actual != null ? ' · quedan ' + cantR(r.lote_cantidad_actual, r.unidad) : '') + '.') : null),
         deshacer ? h('div.rc-dec-acc', deshacer, zona) : null);
     }
     if (l.estado === 'ignorada') {
