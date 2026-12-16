@@ -1953,6 +1953,12 @@ export default {
       const msgEstado = h('p.tenue-linea');
       const estadoBox = h('div.estado-caja', chip);
       const impEstado = h('p.tenue-linea', { role: 'status', hidden: true });
+      // 16 dic 2026 (decisión de Emil): «Enviar por WhatsApp» está SIEMPRE en «Cobro listo», desde el momento uno y con la impresión bien o mal, porque el cliente puede pedir la factura aunque ya tenga el impreso.
+      // No espera a Hacienda: el PDF y el XML firmado salen al instante y la respuesta de Hacienda sale sola cuando Hacienda responda (lo explica la ventana de envío). Solo si Hacienda rechaza el documento se apaga, porque ya no es válido.
+      // No pregunta si el cliente tiene WhatsApp.
+      const waNota = h('p.tenue-linea.msg-mal', { id: 'cobro-wa-nota', role: 'status', hidden: true }, '«Enviar por WhatsApp» no está disponible: Hacienda no aceptó este comprobante.');
+      const btnWhats = h('button.btn.wa-caja', { type: 'button', 'aria-describedby': 'cobro-wa-nota', onclick: () => enviarPorWhatsappDeCaja(comp, { titulo: (TIPOS_DOC[comp.tipo_doc] || 'Comprobante') + (numeroDoc(comp.consecutivo) ? ' N.° ' + numeroDoc(comp.consecutivo) : '') }) }, 'Enviar por WhatsApp');
+      const pintarWhats = (estado) => { const rechazado = estado === 'rechazado'; btnWhats.disabled = rechazado; waNota.hidden = !rechazado; };
       // Los textos salen de describirCobro (describirEstado de util.js más el caso «aceptado con aviso»): nunca dicen que algo "ya está" si la base no lo sabe
       const pintarEstado = (c) => {
         const d = describirCobro(c.estado, c.mensaje);
@@ -1963,6 +1969,7 @@ export default {
         // 13 dic 2026: el estado de Hacienda solo se muestra si hay algo que hacer (rechazo, error o aceptado con aviso); si todo va normal no se dice nada
         const importante = d.clase === 'mal' || /con aviso/i.test(d.chip);
         chip.hidden = msgEstado.hidden = estadoBox.hidden = !importante;
+        pintarWhats(d.estado);
       };
       pintarEstado(comp);
       // Consulta el estado cada 4 segundos hasta que Hacienda responda o se cierre esta ventana
@@ -1981,7 +1988,7 @@ export default {
         } catch (e) {
           impEstado.className = 'tenue-linea msg-mal'; impEstado.hidden = false;
           impEstado.textContent = 'No se pudo imprimir: ' + textoDeError(e) + ' Toque «Imprimir otra vez»; si sigue igual, avise a un administrador (Administración, Configuración).';
-          btnReintento.hidden = false; btnWhats.hidden = false; // el único caso en que aparece un botón de imprimir en la pantalla de éxito con impresión automática
+          btnReintento.hidden = false; // el único caso en que aparece un botón de imprimir en la pantalla de éxito con impresión automática
         }
       }
       // Pagos, efectivo recibido y vuelto: salen de lo que guardó el servidor
@@ -2000,8 +2007,6 @@ export default {
       const btnNueva = h('button.btn.primario.grande', { type: 'button', onclick: () => { cerrarM(); nuevaCuenta(); } }, 'Cerrar');
       const btnImprimir = h('button.btn.primario.grande', { type: 'button', onclick: () => imprimir(fmtPrincipal) }, 'Imprimir ' + nombrePrincipal);
       const btnReintento = h('button.btn', { type: 'button', hidden: true, onclick: () => imprimir(fmtPrincipal) }, 'Imprimir otra vez');
-      // Si la impresora falla, el cliente puede recibir los archivos por WhatsApp (solo con documento aceptado y cliente identificado)
-      const btnWhats = h('button.btn', { type: 'button', hidden: true, onclick: () => enviarPorWhatsappDeCaja(comp, { titulo: (TIPOS_DOC[comp.tipo_doc] || 'Comprobante') + (numeroDoc(comp.consecutivo) ? ' N.° ' + numeroDoc(comp.consecutivo) : '') }) }, 'Enviar por WhatsApp');
       const contenido = h('div.exito',
         h('div.gran', '✓ Cobro registrado'),
         aviso ? h('div.error-caja', aviso) : null,
@@ -2011,7 +2016,8 @@ export default {
         estadoBox, msgEstado, impEstado,
         h('div.botones',
           // Si la impresión automática está apagada (su valor de fábrica en el celular), lo primero es entregar el comprobante: «Imprimir» va primero y destacado, y «Cerrar» pasa a segundo
-          ...(aj.auto ? [btnNueva, btnReintento, btnWhats] : [btnImprimir, btnNueva])));
+          ...(aj.auto ? [btnNueva, btnReintento, btnWhats] : [btnImprimir, btnNueva, btnWhats])),
+        waNota);
       const mo = modal({ titulo: 'Cobro listo', contenido, ancho: 520, alCerrar: () => { abierto = false; dejarDeVigilar(); if (vivo && buscador && fino()) buscador.inp.focus(); } });
       cerrarM = mo.cerrar;
       if (aj.auto) imprimir(fmtPrincipal);

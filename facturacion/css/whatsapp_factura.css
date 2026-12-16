@@ -11,4 +11,5 @@
 .wa-est{color:var(--tinta2)}
 .wa-lista small{flex:1 1 100%;color:var(--tinta2)}
 .wa-pie{flex-wrap:wrap}
-@media(max-width:480px){.wa-pie .btn{flex:1 1 100%}}
+@media(max-width:480px){.wa-pie{flex-direction:column-reverse}.wa-pie .btn{flex:1 1 100%}}
+.exito .botones .btn.wa-caja{grid-column:1/-1}
