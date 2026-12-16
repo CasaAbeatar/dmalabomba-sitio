@@ -101,8 +101,8 @@
 .doc-ver .c-total{font-weight:700;font-size:1.05rem}
 .doc-ver .c-est{display:flex;flex-wrap:wrap;gap:.3rem;min-width:0}
 .doc-ver .c-est .chip{max-width:100%;white-space:normal;line-height:1.2;overflow-wrap:anywhere} /* «Rechazado por Hacienda» baja de línea en lugar de salirse de su columna */
-.doc-fbot{display:flex;gap:.5rem;align-items:stretch}
-.doc-fbot .btn{flex:1 1 0;min-width:0;min-height:48px;padding-inline:.5rem}
+.doc-fbot{display:flex;gap:.5rem;align-items:stretch;flex-wrap:wrap}
+.doc-fbot .btn{flex:1 1 6.5rem;min-width:0;min-height:48px;padding-inline:.5rem}
 .doc-fbot.una .btn{flex:0 0 calc(50% - .25rem)}
 .btn.doc-bot[disabled]{opacity:.7}  /* «Anular» apagado se sigue leyendo (con .5 el rojo sobre blanco quedaba en 2,6 a 1) */
 .doc-fila.nc .doc-ver{box-shadow:inset 4px 0 0 var(--rojo)}
@@ -128,7 +128,7 @@
   .doc-cabeza{display:none}
   .doc-lista{--doc-acc:19rem}
   .doc-fbot{flex-direction:row}
-  .doc-fbot .btn{flex:1 1 0;min-height:48px;font-size:.9rem;padding-inline:.3rem;line-height:1.15}
+  .doc-fbot .btn{flex:1 1 6.5rem;min-height:48px;font-size:.9rem;padding-inline:.3rem;line-height:1.15}
   .doc-ver{grid-template-columns:3.4rem minmax(0,1fr) auto;grid-template-areas:"hora doc total" "cli cli est";gap:.35rem .6rem}
   .doc-ver .c-hora{grid-area:hora;font-size:.9rem;color:var(--tinta2)}.doc-ver .c-doc{grid-area:doc}.doc-ver .c-total{grid-area:total}
   .doc-ver .c-doc .nw{white-space:normal;overflow-wrap:anywhere}  /* un número largo no se pega al total */
@@ -152,8 +152,8 @@
 .doc-aviso.notas .an-notas{margin-top:.5rem}
 .doc-motivo{margin-top:.2rem;color:var(--tinta2)}
 .doc-barra{position:sticky;top:-1.2rem;z-index:3;display:flex;flex-direction:column;gap:.3rem;background:var(--papel);margin-inline:-1.2rem;padding:.5rem 1.2rem .6rem;border-bottom:1px solid var(--linea)}  /* pegada arriba al desplazarse: -1.2rem = el relleno de la ventana */
-.doc-barra-bot{display:flex;gap:.5rem;align-items:stretch}
-.doc-barra .btn.doc-bot{flex:1 1 0;min-width:0;min-height:48px;padding-inline:.5rem}
+.doc-barra-bot{display:flex;gap:.5rem;align-items:stretch;flex-wrap:wrap}
+.doc-barra .btn.doc-bot{flex:1 1 6.5rem;min-width:0;min-height:48px;padding-inline:.5rem}
 .doc-barra-motivo{color:var(--tinta2);font-size:.88rem;line-height:1.3}
 @media(max-width:599px){.doc-barra .btn.doc-bot{padding-inline:.25rem;font-size:.95rem;line-height:1.1}}
 .doc-encab{display:flex;flex-wrap:wrap;gap:.6rem 1rem;justify-content:space-between;align-items:flex-start}
