@@ -6,7 +6,7 @@ import { graficoColumnas, autoAjustar } from './graficos.js';
 import { inv, cant, dinero } from './api_inventarios.js';
 import { cargarCssPantallas } from './inv_pantallas_css.js';
 import {
-  ventana, dialogo, cargando, falla, vacio, aviso, cantTxt, costoTxt, unidadTxt, dma, plural, empresaChip, chipEmpresaId, selectUbicacion, nombreUbicacion,
+  tipoMovTxt, ventana, dialogo, cargando, falla, vacio, aviso, cantTxt, costoTxt, unidadTxt, dma, plural, empresaChip, chipEmpresaId, selectUbicacion, nombreUbicacion,
   elegirArticulo, opcionDeArticulo, campoCantidad, leerMonto, accionSegura, rotular, repetidaTxt, enfocar, poner } from './m_inv_comun.js';
 
 /* =====================================================================================================================
@@ -15,7 +15,7 @@ import {
 export async function abrir(ctx, id, pedido = {}) {
   return id === 'salidas' ? seccionSalidas(ctx, pedido) : seccionMover(ctx, pedido);
 }
-// Quién hizo un movimiento: el nombre de la persona, o «el sistema» para el vencimiento automático de las 5:30
+// Quién hizo un movimiento: el nombre de la persona, o «el sistema» para la salida automática por plazo de las 5:30
 export const quienTxt = (m) => (m.usuario === 'sistema' ? 'el sistema, solo' : m.usuario_nombre || m.usuario || 'sin dato');
 const TIPOS_SALIDA = ['consumo', 'merma', 'devolucion', 'porcion_salida', 'salida_vencimiento', 'ajuste_conteo', 'ajuste_manual', 'anulacion_entrada'];
 
@@ -24,7 +24,7 @@ function listaHoy(ctx, filas, vacioTxt) {
   if (!filas.length) return vacio(vacioTxt);
   return h('ul.inv-movs', filas.map((m) => h('li.inv-mov',
     h('span.inv-mov-hora.cifra', horaCorta(m.creado_en)),
-    h('span.inv-mov-dato', h('strong', m.articulo), h('small', [m.tipo_nombre, m.ubicacion + (m.contraparte_ubicacion ? (Number(m.cantidad) < 0 ? ' → ' : ' ← ') + m.contraparte_ubicacion : ''), m.motivo && m.motivo !== m.tipo_nombre ? '«' + m.motivo + '»' : '', quienTxt(m)].filter(Boolean).join(' · '))),
+    h('span.inv-mov-dato', h('strong', m.articulo), h('small', [tipoMovTxt(m.tipo, m.tipo_nombre), m.ubicacion + (m.contraparte_ubicacion ? (Number(m.cantidad) < 0 ? ' → ' : ' ← ') + m.contraparte_ubicacion : ''), m.motivo && m.motivo !== m.tipo_nombre && m.motivo !== tipoMovTxt(m.tipo, m.tipo_nombre) ? '«' + m.motivo + '»' : '', quienTxt(m)].filter(Boolean).join(' · '))),
     h('span.inv-mov-cant.cifra' + (Number(m.cantidad) < 0 ? '.sale' : '.entra'), (Number(m.cantidad) > 0 ? '+' : '') + cantTxt(m.cantidad, m.unidad)),
     h('span.inv-mov-val.cifra', money(Math.abs(Number(m.valor) || 0))))));
 }
@@ -126,31 +126,31 @@ async function seccionSalidas(ctx, pedido) {
     const lectura = h('p.lectura.inv-lectura', { 'aria-live': 'polite' }, 'Toque una columna para ver el detalle de ese día.');
     const caja = h('div.gr-caja');
     const datos = dias.map((x) => ({ etiqueta: x.fecha.slice(8, 10), valor: Math.round((x.merma + x.vencimiento) * 100) / 100,
-      texto: dma(x.fecha) + ': merma ' + money(x.merma) + ' y vencimiento ' + money(x.vencimiento) + ', en total ' + money(x.merma + x.vencimiento) + ' al costo sin IVA.' }));
+      texto: dma(x.fecha) + ': merma ' + money(x.merma) + ' y salida por plazo ' + money(x.vencimiento) + ', en total ' + money(x.merma + x.vencimiento) + ' al costo sin IVA.' }));
     const porTipo = m.por_tipo || [];
     const porArt = (m.por_articulo || []).slice().sort((a, b) => Number(b.valor) - Number(a.valor)).slice(0, 10);
     poner(mes, 
       h('ul.inv-datos-lista',
-        h('li', h('span', 'Total del mes (merma y vencimiento)'), h('strong.cifra', money(m.total?.valor || 0) + ' · ' + plural(m.total?.movimientos || 0, 'salida', 'salidas'))),
-        ...porTipo.map((t) => h('li', h('span', t.nombre || (t.tipo === 'merma' ? 'Merma' : 'Vencimiento automático')), h('strong.cifra', money(t.valor) + ' · ' + plural(t.movimientos, 'salida', 'salidas')))),
+        h('li', h('span', 'Total del mes (merma y salida por plazo)'), h('strong.cifra', money(m.total?.valor || 0) + ' · ' + plural(m.total?.movimientos || 0, 'salida', 'salidas'))),
+        ...porTipo.map((t) => h('li', h('span', tipoMovTxt(t.tipo, t.nombre) || (t.tipo === 'merma' ? 'Merma' : 'Salida automática por plazo')), h('strong.cifra', money(t.valor) + ' · ' + plural(t.movimientos, 'salida', 'salidas')))),
         ...(m.por_empresa || []).map((e) => h('li', chipEmpresaId(ctx.cat, e.sociedad_id, e.sociedad_nombre), h('strong.cifra', money(e.valor))))),
       h('h4', 'Pérdida por día del mes, al costo sin IVA (cifras netas de IVA)'), caja, lectura,
-      porArt.length ? h('div', h('h4', 'Lo que más se perdió este mes'), h('ul.inv-datos-lista', porArt.map((a) => h('li', h('span', a.articulo + ' (' + (a.tipo === 'merma' ? 'merma' : 'vencimiento') + ')'), h('strong.cifra', cantTxt(a.cantidad, a.unidad) + ' · ' + money(a.valor)))))) : null);
+      porArt.length ? h('div', h('h4', 'Lo que más se perdió este mes'), h('ul.inv-datos-lista', porArt.map((a) => h('li', h('span', a.articulo + ' (' + (a.tipo === 'merma' ? 'merma' : 'salida por plazo') + ')'), h('strong.cifra', cantTxt(a.cantidad, a.unidad) + ' · ' + money(a.valor)))))) : null);
     quitarGrafico = autoAjustar(caja, (w) => poner(caja, graficoColumnas(datos, {
       ancho: w, alto: 240, tituloX: 'Día de ' + mesNombre(ctx.hoy) + ' (del 1 a hoy)', tituloY: 'Pérdida en colones', color: 'ambar', anchoEtiqueta: 26,
-      descripcion: 'Pérdida por merma y vencimiento de cada día del mes, en colones al costo sin IVA', alSeleccionar: (d) => { lectura.textContent = d.texto; } })));
+      descripcion: 'Merma y salida por plazo de cada día del mes, en colones al costo sin IVA', alSeleccionar: (d) => { lectura.textContent = d.texto; } })));
   }
   const alCambio = () => { if (vivo) cargar(); };
   document.addEventListener('inv:cambio', alCambio);
   const v = ventana({ titulo: 'Salidas y mermas', contenido: [
-    h('div.inv-ventana-cab', h('p', 'Registre lo que se usó (consumo), lo que se dañó o se botó (merma) y el porcionado. Siempre sale primero lo que vence primero. Lo que descuenta solo el modelo de salida automática se ve en el cuarto botón.')),
+    h('div.inv-ventana-cab', h('p', 'Registre lo que se usó (consumo), lo que se dañó o se botó (merma) y el porcionado. Lo que ya pasó su fecha de salida también se saca aquí, en «Merma»; esa fecha es un plazo que fija la empresa, no un daño. Siempre sale primero lo que vence primero. Lo que descuenta solo el modelo de salida automática se ve en el cuarto botón.')),
     h('div.inv-acciones-grandes',
       h('button.btn.primario.grande', { type: 'button', onclick: () => formSalida(ctx, { tipo: 'merma' }) }, 'Registrar una merma'),
       h('button.btn.grande', { type: 'button', onclick: () => formSalida(ctx, { tipo: 'consumo' }) }, 'Registrar un consumo'),
       h('button.btn.grande', { type: 'button', onclick: () => formPorcionar(ctx, {}) }, 'Porcionar'),
       ctx.esAdmin ? h('button.btn.grande', { type: 'button', onclick: async () => (await import('./m_inv_modelo.js')).abrir(ctx) }, 'Ver las salidas automáticas del modelo') : null),
     h('section.inv-grupo', h('h3', 'Salidas de hoy'), hoyLista),
-    h('section.inv-grupo', h('h3', 'Mermas y vencimientos de este mes'), mes)],
+    h('section.inv-grupo', h('h3', 'Mermas y salidas por plazo de este mes'), mes)],
   alCerrar: () => { vivo = false; quitarGrafico?.(); document.removeEventListener('inv:cambio', alCambio); } });
   await cargar();
   enfocar(v.cuerpo);
@@ -175,14 +175,14 @@ export function editorItems(ctx, { fuente, modo = 'salida', inicial = [], etique
     const disp = h('small.inv-item-disp');
     const c = campoCantidad({ etiqueta: modo === 'real' ? 'Cantidad que hay de verdad' : etiquetaCant, min0: modo === 'real' });
     const costo = modo === 'entrada' ? h('input.campo.inv-num', { type: 'text', inputmode: 'decimal', autocomplete: 'off', 'aria-label': 'Costo sin IVA por unidad (₡)' }) : null;
-    const vence = modo === 'entrada' ? h('input.campo', { type: 'date', min: ctx.hoy, 'aria-label': 'Fecha de vencimiento' }) : null;
+    const vence = modo === 'entrada' ? h('input.campo', { type: 'date', min: ctx.hoy, 'aria-label': 'Fecha de salida' }) : null;
     const noVence = modo === 'entrada' ? h('input', { type: 'checkbox', onchange: () => { vence.disabled = noVence.checked; } }) : null;
     const quitar = unico ? null : h('button.btn.suave.inv-item-quitar', { type: 'button', onclick: () => { f.el.remove(); filas.splice(filas.indexOf(f), 1); if (!filas.length) nuevaFila(); } }, 'Quitar');
     f.el = h('div.inv-item',
       h('div.etq', h('span', 'Artículo'), btn, disp),
       c.el,
       modo === 'entrada' ? h('label.etq', 'Costo sin IVA por unidad (₡)', costo) : null,
-      modo === 'entrada' ? h('div.etq', h('span', 'Vence'), vence, h('label.inv-casilla.chica', noVence, h('span', 'No vence'))) : null,
+      modo === 'entrada' ? h('div.etq', h('span', 'Fecha de salida'), vence, h('label.inv-casilla.chica', noVence, h('span', 'Sin plazo de salida'))) : null,
       quitar);
     f.c = c; f.costo = costo; f.vence = vence; f.noVence = noVence; f.btn = btn; f.disp = disp;
     f.poner = (o) => {
@@ -224,7 +224,7 @@ export function editorItems(ctx, { fuente, modo = 'salida', inicial = [], etique
         if (modo === 'entrada') {
           const v = leerMonto(f.costo.value);
           if (!Number.isFinite(v) || v < 0) return 'Escriba el costo sin IVA de «' + f.art.nombre + '» (un monto, puede ser 0).';
-          if (!f.noVence.checked && !f.vence.value) return 'Escriba cuándo vence «' + f.art.nombre + '» o marque «No vence».';
+          if (!f.noVence.checked && !f.vence.value) return 'Escriba la fecha de salida de «' + f.art.nombre + '» o marque «Sin plazo de salida».';
         }
       }
       const ids = usadas.map((f) => f.art.id + ':' + (f.lote || ''));
@@ -251,7 +251,7 @@ export async function opcionesDe(ubicacion, conVencidos) {
   return (d.filas || []).filter((f) => Number(f.cantidad) > 0).map((f) => {
     const disponible = conVencidos ? Number(f.cantidad) : Math.max(0, Number(f.cantidad) - Number(f.cantidad_vencida || 0));
     return { id: f.articulo_id, nombre: f.articulo, unidad: f.unidad, disponible, detalle: f.categoria || '',
-      extra: 'Hay ' + cantTxt(disponible, f.unidad) + (conVencidos ? '' : ' que se pueden usar') + (Number(f.cantidad_vencida) > 0 && !conVencidos ? ' (además ' + cantTxt(f.cantidad_vencida, f.unidad) + ' vencido, que sale como merma)' : '') };
+      extra: 'Hay ' + cantTxt(disponible, f.unidad) + (conVencidos ? '' : ' que se pueden usar') + (Number(f.cantidad_vencida) > 0 && !conVencidos ? ' (además ' + cantTxt(f.cantidad_vencida, f.unidad) + ' con el plazo cumplido, que sale en «Merma»)' : '') };
   }).filter((o) => o.disponible > 0);
 }
 const motivoCampo = (placeholder, obligatorio) => h('input.campo', { type: 'text', maxlength: 200, 'aria-label': obligatorio ? 'Motivo' : 'Motivo (opcional)', placeholder });
@@ -302,7 +302,7 @@ export async function formTraslado(ctx, pre = {}) {
     },
     resultado: (r, { repetida }) => aviso('ok', h('p', h('strong', 'Listo: se trasladó de ' + nombreUbicacion(cat, r.origen_id) + ' a ' + nombreUbicacion(cat, r.destino_id) + '.'), ' Valor al costo, sin IVA: ' + money(r.valor_total) + '.' + repetidaTxt(repetida)),
       h('ul.inv-res-lista', (r.items || []).map((it) => h('li', it.articulo + ': ' + cantTxt(it.cantidad, items.unidadDe(it.articulo_id)) + ' (' + money(it.valor) + ')' +
-        ((it.piezas || []).some((p) => p.vence_en) ? ' · vence ' + [...new Set(it.piezas.map((p) => p.vence_en ? dma(p.vence_en) : 'no vence'))].join(', ') : ''))))),
+        ((it.piezas || []).some((p) => p.vence_en) ? ' · fecha de salida ' + [...new Set(it.piezas.map((p) => p.vence_en ? dma(p.vence_en) : 'sin plazo'))].join(', ') : ''))))),
     otro: () => formTraslado(ctx, { origen }), alFallar: (e) => { if (e?.codigo === 'P0001') items.cargar(); } });
   await items.cargar(true);
 }
@@ -310,7 +310,7 @@ export async function formTraslado(ctx, pre = {}) {
 /* ---------- Consumo, merma o devolución ---------- */
 const MOTIVOS = {
   consumo: ['Uso en cocina', 'Preparación del día', 'Comida del personal', 'Muestra o degustación'],
-  merma: ['Se venció', 'Se dañó o se echó a perder', 'Se cayó o se quemó', 'Mal estado al abrirlo', 'Se lo comieron plagas'],
+  merma: ['Pasó su fecha de salida', 'Se dañó o se echó a perder', 'Se cayó o se quemó', 'Mal estado al abrirlo', 'Se lo comieron plagas'],
   devolucion: ['Llegó en mal estado', 'No era lo que se pidió', 'Llegó de más'],
 };
 const NOMBRE_SALIDA = { consumo: 'consumo', merma: 'merma', devolucion: 'devolución a proveedor' };
@@ -329,7 +329,7 @@ export async function formSalida(ctx, pre = {}) {
   const pintarTipo = () => {
     poner(tipos, ...['merma', 'consumo', 'devolucion'].map((t) => h('button.btn.inv-seg', { type: 'button', 'aria-pressed': String(tipo === t), onclick: async () => { if (tipo === t) return; tipo = t; pintarTipo(); await items.cargar(); } }, t === 'merma' ? 'Merma' : t === 'consumo' ? 'Consumo' : 'Devolución a proveedor')));
     poner(rapCaja, rapidos(motivo, MOTIVOS[tipo]));
-    ayuda.textContent = tipo === 'merma' ? 'Lo que se dañó, se venció o se botó. Puede sacar también lo que ya está vencido.' : tipo === 'consumo' ? 'Lo que se usó. No saca lotes vencidos: esos se sacan como merma.' : 'Mercadería que se le devuelve al proveedor sin nota de crédito. Si el proveedor mandó una nota de crédito, use «Notas de proveedor».';
+    ayuda.textContent = tipo === 'merma' ? 'Lo que se dañó, se botó o ya pasó su fecha de salida. Puede sacar también lo que ya cumplió su plazo.' : tipo === 'consumo' ? 'Lo que se usó. No saca lotes con el plazo cumplido: esos se sacan en «Merma».' : 'Mercadería que se le devuelve al proveedor sin nota de crédito. Si el proveedor mandó una nota de crédito, use «Notas de proveedor».';
     if (ok) rotular(ok, 'Registrar ' + NOMBRE_SALIDA[tipo]);
   };
   const items = editorItems(ctx, { fuente: () => opcionesDe(ubic, tipo !== 'consumo'), inicial: pre.articulo ? [{ articulo: pre.articulo, cantidad: pre.cantidad, lote: pre.lote }] : [] });
@@ -364,10 +364,10 @@ export async function formPorcionar(ctx, pre = {}) {
     const btn = h('button.btn.inv-item-art', { type: 'button', onclick: async () => { const o = await elegirArticulo({ titulo: 'Qué resulta', opciones: todos }); if (o) { r.art = o; btn.textContent = o.nombre; btn.classList.remove('falta'); c.unidad(o.unidad); } } }, 'Escoger artículo');
     const c = campoCantidad({ etiqueta: 'Cuánto resulta' });
     const prop = h('input.campo.inv-num', { type: 'text', inputmode: 'decimal', autocomplete: 'off', 'aria-label': 'Parte del costo' });
-    const vence = h('input.campo', { type: 'date', min: ctx.hoy, 'aria-label': 'Vence (opcional)' });
+    const vence = h('input.campo', { type: 'date', min: ctx.hoy, 'aria-label': 'Fecha de salida (opcional)' });
     const quitar = h('button.btn.suave.inv-item-quitar', { type: 'button', onclick: () => { r.el.remove(); filasR.splice(filasR.indexOf(r), 1); if (!filasR.length) nuevaR(); } }, 'Quitar');
     r.el = h('div.inv-item', h('div.etq', h('span', 'Artículo que resulta'), btn), c.el,
-      h('details.inv-corregir', h('summary', 'Más opciones'), h('label.etq', 'Parte del costo (opcional)', prop, h('small', 'Sin escribir nada, el costo se reparte según la cantidad.')), h('label.etq', 'Vence (opcional)', vence, h('small', 'Si lo deja vacío: el vencimiento más cercano de lo que se usó.'))),
+      h('details.inv-corregir', h('summary', 'Más opciones'), h('label.etq', 'Parte del costo (opcional)', prop, h('small', 'Sin escribir nada, el costo se reparte según la cantidad.')), h('label.etq', 'Fecha de salida (opcional)', vence, h('small', 'Si lo deja vacío: la fecha de salida más cercana de lo que se usó.'))),
       quitar);
     Object.assign(r, { c, prop, vence, btn });
     filasR.push(r); resultados.append(r.el);
@@ -385,14 +385,14 @@ export async function formPorcionar(ctx, pre = {}) {
         if (!r.c.valido()) throw new Error('Revise la cantidad de «' + r.art.nombre + '».');
         const x = { articulo_id: r.art.id, cantidad: cant(r.c.leer()) };
         if (r.prop.value.trim()) { const v = leerMonto(r.prop.value); if (!Number.isFinite(v) || v <= 0) throw new Error('La parte del costo de «' + r.art.nombre + '» tiene que ser un número mayor que cero.'); x.proporcion = String(v); }
-        if (r.vence.value) { if (r.vence.value < ctx.hoy) throw new Error('El vencimiento de «' + r.art.nombre + '» no puede ser anterior a hoy.'); x.vence_en = r.vence.value; }
+        if (r.vence.value) { if (r.vence.value < ctx.hoy) throw new Error('La fecha de salida de «' + r.art.nombre + '» no puede ser anterior a hoy.'); x.vence_en = r.vence.value; }
         return x;
       });
       const [o] = origen.items();
       return inv.porcionar(ubic, { articulo_id: o.articulo_id, cantidad: o.cantidad, ...(o.lote_id ? { lote_id: o.lote_id } : {}) }, res, null, idem);
     },
     resultado: (r, { repetida }) => aviso('ok', h('p', h('strong', 'Listo: se porcionó.'), ' Se usó mercadería por ' + money(r.valor_consumido) + ' (al costo, sin IVA).' + repetidaTxt(repetida)),
-      h('ul.inv-res-lista', (r.resultados || []).map((x) => h('li', x.articulo + ': ' + num(x.cantidad, 3) + ' a ' + costoTxt(x.costo_unitario) + ' cada una (' + money(x.valor) + ')' + (x.vence_en ? ', vence el ' + dma(x.vence_en) : ', no vence')))),
+      h('ul.inv-res-lista', (r.resultados || []).map((x) => h('li', x.articulo + ': ' + num(x.cantidad, 3) + ' a ' + costoTxt(x.costo_unitario) + ' cada una (' + money(x.valor) + ')' + (x.vence_en ? ', fecha de salida ' + dma(x.vence_en) : ', sin plazo de salida')))),
       Number(r.diferencia_redondeo) ? h('p.tenue.inv-chico', 'Diferencia por redondeo: ' + costoTxt(r.diferencia_redondeo) + '.') : null),
     otro: () => formPorcionar(ctx, { ubicacion: ubic }) });
   nuevaR();
@@ -450,7 +450,7 @@ export async function formEntradaManual(ctx, pre = {}) {
     },
     resultado: (r, { repetida }) => aviso('ok', h('p', h('strong', 'Listo: entró al inventario.'), repetidaTxt(repetida)),
       h('p', empresaChip((cat.empresas || []).find((e) => e.id === emp.value)?.nombre, (cat.empresas || []).find((e) => e.id === emp.value)?.codigo)),
-      h('ul.inv-res-lista', (r.lotes || []).map((l) => h('li', l.articulo + ': ' + cantTxt(l.cantidad, items.unidadDe(l.articulo_id)) + ' a ' + costoTxt(l.costo_unitario) + ' (' + money(l.valor) + ' sin IVA)' + (l.vence_en ? ', vence el ' + dma(l.vence_en) : ', no vence'))))),
+      h('ul.inv-res-lista', (r.lotes || []).map((l) => h('li', l.articulo + ': ' + cantTxt(l.cantidad, items.unidadDe(l.articulo_id)) + ' a ' + costoTxt(l.costo_unitario) + ' (' + money(l.valor) + ' sin IVA)' + (l.vence_en ? ', fecha de salida ' + dma(l.vence_en) : ', sin plazo de salida'))))),
     otro: () => formEntradaManual(ctx, { ubicacion: ubic }) });
   await items.cargar(true);
 }

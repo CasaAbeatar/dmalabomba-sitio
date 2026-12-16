@@ -1,5 +1,5 @@
 // Módulo Inventarios (dentro de Administración). La bodega central es del GRUPO: Soda La Bomba y Pollos La Bomba ven lo mismo.
-// La ventana del módulo abre con lo de HOY (vencidos, lo que vence pronto, lo que está bajo el mínimo y lo que falta recibir), después las secciones en palabras
+// La ventana del módulo abre con lo de HOY (lo que pasó su fecha de salida, lo que la cumple pronto, lo que está bajo el mínimo y lo que falta recibir), después las secciones en palabras
 // y al final el valor del inventario (al costo, sin IVA). Cada sección abre en su propia ventana (m_inv_*.js), con «‹ Inventarios» para volver.
 // Datos: api_inventarios.js (contrato CONTRATO_INVENTARIOS.md). Las acciones que escriben llevan su clave de repetición (m_inv_comun.js, accionSegura).
 import { h, money, num, hoyCR, toast, textoDeError } from './util.js';
@@ -12,7 +12,7 @@ const SECCIONES = [
   { id: 'existencias', titulo: 'Existencias', desc: 'Qué hay en cada bodega y local, con sus lotes', cargar: () => import('./m_inv_existencias.js') },
   { id: 'bodega', titulo: 'Bodega', desc: 'Qué hay en cada local, mínimos propuestos y alertas de bajo mínimo', cargar: () => import('./m_inv_bodega.js') },
   { id: 'mover', titulo: 'Mover entre bodegas', desc: 'Pasar mercadería de la bodega central a un local, o de un lugar a otro', cargar: () => import('./m_inv_mover.js') },
-  { id: 'salidas', titulo: 'Salidas y mermas', desc: 'Lo que se usó, lo que se dañó o se botó, y el porcionado', cargar: () => import('./m_inv_mover.js') },
+  { id: 'salidas', titulo: 'Salidas y mermas', desc: 'Lo que se usó, lo que se dañó o se botó, lo que cumplió su plazo de salida, y el porcionado', cargar: () => import('./m_inv_mover.js') },
   { id: 'conteo', titulo: 'Conteo físico', desc: 'Contar lo que hay de verdad y corregir lo que dice el sistema', cargar: () => import('./m_inv_conteo.js') },
   { id: 'historial', titulo: 'Historial', desc: 'Todas las entradas y salidas, con quién las hizo y por qué', cargar: () => import('./m_inv_historial.js') },
   { id: 'notas', titulo: 'Notas de proveedor', desc: 'Notas de crédito y débito de proveedores por revisar', cargar: () => import('./m_inv_notas.js') },
@@ -90,11 +90,11 @@ export default {
       const vencidos = a.vencidos || [], pronto = a.vencen_pronto || [], bajo = a.bajo_minimo || [];
       const botar = vencidos.filter((x) => x.salio_hoy).length;
       const lista = [
-        tarjetaHoy({ id: 'vencidos', n: vencidos.length, titulo: vencidos.length === 1 ? 'Vencido' : 'Vencidos', clase: vencidos.length ? 'urgente' : '',
-          texto: vencidos.length ? [botar ? (botar === 1 ? '1 lote salió hoy del sistema: hay que botarlo.' : botar + ' lotes salieron hoy del sistema: hay que botarlos.') : '', vencidos.length - botar ? (vencidos.length - botar === 1 ? '1 todavía cuenta en el inventario.' : (vencidos.length - botar) + ' todavía cuentan en el inventario.') : ''].filter(Boolean).join(' ') : 'No hay nada vencido.',
-          boton: 'Ver los vencidos', onclick: () => abrirSeccion('hoy', { foco: 'vencidos' }) }),
-        tarjetaHoy({ id: 'pronto', n: pronto.length, titulo: dias === 0 ? 'Vencen hoy' : `Vencen hoy o en ${dias === 1 ? '1 día' : dias + ' días'}`, clase: pronto.length ? 'pronto' : '',
-          texto: pronto.length ? 'Úselos primero.' : 'Nada vence en estos días.', boton: 'Ver qué vence', onclick: () => abrirSeccion('hoy', { foco: 'pronto' }) }),
+        tarjetaHoy({ id: 'vencidos', n: vencidos.length, titulo: 'Pasaron su fecha de salida', clase: vencidos.length ? 'urgente' : '',
+          texto: vencidos.length ? [botar ? (botar === 1 ? '1 lote salió hoy del sistema: hay que retirarlo.' : botar + ' lotes salieron hoy del sistema: hay que retirarlos.') : '', vencidos.length - botar ? (vencidos.length - botar === 1 ? '1 todavía cuenta en el inventario.' : (vencidos.length - botar) + ' todavía cuentan en el inventario.') : ''].filter(Boolean).join(' ') : 'Nada ha pasado su fecha de salida.',
+          boton: 'Ver los lotes', onclick: () => abrirSeccion('hoy', { foco: 'vencidos' }) }),
+        tarjetaHoy({ id: 'pronto', n: pronto.length, titulo: dias === 0 ? 'Cumplen su plazo hoy' : `Cumplen su plazo hoy o en ${dias === 1 ? '1 día' : dias + ' días'}`, clase: pronto.length ? 'pronto' : '',
+          texto: pronto.length ? 'Úselos primero.' : 'Ningún plazo se cumple en estos días.', boton: 'Ver cuáles', onclick: () => abrirSeccion('hoy', { foco: 'pronto' }) }),
         tarjetaHoy({ id: 'minimo', n: bajo.length, titulo: 'Bajo el mínimo', clase: bajo.length ? 'pronto' : '',
           texto: bajo.length ? 'Hay que pedir o trasladar más.' : 'Todo está sobre su mínimo.', boton: 'Ver cuáles', onclick: () => abrirSeccion('hoy', { foco: 'minimo' }) }),
         tarjetaHoy({ id: 'recibir', n: a.por_recibir || 0, titulo: (a.por_recibir === 1 ? 'Línea' : 'Líneas') + ' por recibir',

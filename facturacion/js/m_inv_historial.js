@@ -3,7 +3,7 @@
 import { h, money, fechaHora, horaCorta, debounce, campoBusqueda } from './util.js';
 import { selectorPeriodo, textoRango } from './periodo.js';
 import { inv } from './api_inventarios.js';
-import { ventana, cargando, falla, vacio, aviso, cantTxt, plural, chipEmpresaId, selectUbicacion, enfocar, norm, numFactura, poner } from './m_inv_comun.js';
+import { ventana, cargando, falla, vacio, aviso, cantTxt, plural, tipoMovTxt, chipEmpresaId, selectUbicacion, enfocar, norm, numFactura, poner } from './m_inv_comun.js';
 
 const dias = (a, b) => Math.round((new Date(b + 'T12:00:00Z') - new Date(a + 'T12:00:00Z')) / 86400000);
 
@@ -13,7 +13,7 @@ export async function abrir(ctx, _id, pedido = {}) {
   let vivo = true, seq = 0;
   const periodo = selectorPeriodo({ inicial: 'hoy', alCambiar: () => cargar() });
   const tipo = h('select.campo', { 'aria-label': 'Tipo de movimiento', onchange: () => { est.tipo = tipo.value; cargar(); } },
-    h('option', { value: '' }, 'Todos los tipos'), (cat.tipos_movimiento || []).filter((t) => t.codigo !== 'venta').map((t) => h('option', { value: t.codigo, selected: t.codigo === est.tipo }, t.nombre)));
+    h('option', { value: '' }, 'Todos los tipos'), (cat.tipos_movimiento || []).filter((t) => t.codigo !== 'venta').map((t) => h('option', { value: t.codigo, selected: t.codigo === est.tipo }, tipoMovTxt(t.codigo, t.nombre))));
   const ubic = selectUbicacion(cat, { todas: true, soloActivas: false, etiqueta: 'Bodega o local', alCambiar: (v) => { est.ubicacion = v; cargar(); } });
   const buscar = h('input.campo', { type: 'search', placeholder: 'Artículo, motivo o persona', 'aria-label': 'Buscar en el historial', autocomplete: 'off' });
   buscar.addEventListener('input', debounce(() => { est.q = buscar.value.trim(); if (est.datos) pintar(); }, 200));
@@ -42,7 +42,7 @@ export async function abrir(ctx, _id, pedido = {}) {
   }
   function pintar() {
     const t = norm(est.q);
-    const filas = (est.datos.filas || []).filter((m) => !t || norm([m.articulo, m.motivo, m.usuario_nombre, m.usuario, m.tipo_nombre].join(' ')).includes(t));
+    const filas = (est.datos.filas || []).filter((m) => !t || norm([m.articulo, m.motivo, m.usuario_nombre, m.usuario, m.tipo_nombre, tipoMovTxt(m.tipo, m.tipo_nombre)].join(' ')).includes(t));
     if (!filas.length) { poner(lista, vacio(t ? 'Nada coincide con «' + est.q + '».' : 'No hubo movimientos en este periodo.')); poner(resumen, ); return; }
     const porDia = new Map();
     filas.forEach((m) => { const d = m.fecha || String(m.creado_en).slice(0, 10); if (!porDia.has(d)) porDia.set(d, []); porDia.get(d).push(m); });
@@ -50,10 +50,10 @@ export async function abrir(ctx, _id, pedido = {}) {
       h('ul.inv-movs', ms.map((m) => h('li.inv-mov.completo',
         h('span.inv-mov-hora.cifra', horaCorta(m.creado_en)),
         h('span.inv-mov-dato',
-          h('strong', m.articulo), h('span.inv-mov-tipo' + (Number(m.cantidad) < 0 ? '.sale' : '.entra'), m.tipo_nombre),
+          h('strong', m.articulo), h('span.inv-mov-tipo' + (Number(m.cantidad) < 0 ? '.sale' : '.entra'), tipoMovTxt(m.tipo, m.tipo_nombre)),
           h('small', m.ubicacion + (m.contraparte_ubicacion ? (Number(m.cantidad) < 0 ? ' → hacia ' : ' ← desde ') + m.contraparte_ubicacion : '')),
-          m.motivo ? h('small', 'Por qué: «' + m.motivo + '»' + (m.dias_vencido ? ' (' + plural(m.dias_vencido, 'día vencido', 'días vencido') + ')' : '')) : null,
-          h('small', 'Lo hizo: ' + (m.usuario === 'sistema' ? 'el sistema, solo (vencimiento de las 5:30)' : m.usuario_nombre || m.usuario || 'sin dato') + ' · ' + fechaHora(m.creado_en)),
+          m.motivo ? h('small', 'Por qué: «' + m.motivo + '»' + (m.dias_vencido ? ' (' + plural(m.dias_vencido, 'día después de su fecha de salida', 'días después de su fecha de salida') + ')' : '')) : null,
+          h('small', 'Lo hizo: ' + (m.usuario === 'sistema' ? 'el sistema, solo (salida por plazo de las 5:30)' : m.usuario_nombre || m.usuario || 'sin dato') + ' · ' + fechaHora(m.creado_en)),
           h('span.inv-mov-extra', chipEmpresaId(cat, m.sociedad_origen_id, m.sociedad_origen_nombre),
             m.factura_clave ? h('button.btn.chico', { type: 'button', onclick: async () => (await import('./m_inv_recibir.js')).abrirFactura(ctx, m.factura_clave) }, 'Ver la factura' + (m.factura_linea ? ' (línea ' + m.factura_linea + ')' : '')) : null,
             m.nota_clave ? h('small', 'Nota de proveedor N.° ' + numFactura(String(m.nota_clave).slice(21, 41))) : null)),
@@ -64,7 +64,7 @@ export async function abrir(ctx, _id, pedido = {}) {
     const entra = filas.filter((m) => Number(m.valor) > 0).reduce((s, m) => s + Number(m.valor), 0);
     const sale = filas.filter((m) => Number(m.valor) < 0).reduce((s, m) => s + Number(m.valor), 0);
     const porTipo = new Map();
-    filas.forEach((m) => { const x = porTipo.get(m.tipo_nombre) || { n: 0, v: 0 }; x.n++; x.v += Number(m.valor) || 0; porTipo.set(m.tipo_nombre, x); });
+    filas.forEach((m) => { const tn = tipoMovTxt(m.tipo, m.tipo_nombre), x = porTipo.get(tn) || { n: 0, v: 0 }; x.n++; x.v += Number(m.valor) || 0; porTipo.set(tn, x); });
     poner(resumen, h('h3', 'Resumen de lo que se ve'),
       h('ul.inv-datos-lista',
         h('li', h('span', 'Entró (al costo, sin IVA)'), h('strong.cifra', money(entra))),
