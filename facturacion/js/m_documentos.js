@@ -12,6 +12,7 @@ import { crearDescarga, nombrePeriodo } from './descargas.js';
 import { textoRango, rangoPeriodo } from './periodo.js';
 import { explicarRechazoConClaude } from './claude_ayuda.js';
 import { abrirReemplazo } from './m_reemplazo.js';
+import { enviarPorWhatsapp } from './m_whatsapp_factura.js';
 import { tipoDeReemplazo } from './api_reemplazo.js';
 
 if (!document.querySelector('link[data-fx-documentos]')) document.head.append(h('link', { rel: 'stylesheet', href: new URL('../css/documentos.css', import.meta.url).href, 'data-fx-documentos': '1' }));
@@ -717,6 +718,7 @@ export default {
       const reenviar = h('button.btn.doc-bot', puedeCorreo
         ? { type: 'button', 'aria-label': 'Reenviar al correo ' + quien, onclick: () => reenviarPorCorreo(d, { repintar: async () => refrescarTras() }) }
         : { type: 'button', disabled: true, 'aria-label': 'Reenviar al correo ' + quien + '. No disponible: ' + (!correoActivo(app) ? 'el correo todavía no está activo' : !d.cliente ? 'no tiene cliente' : 'Hacienda todavía no lo acepta') }, 'Reenviar al correo');
+      const whats = d.estado === 'aceptado' ? h('button.btn.doc-bot', { type: 'button', 'aria-label': 'Enviar por WhatsApp ' + quien, onclick: () => enviarPorWhatsapp(d, { titulo: `${tipo} N.° ${numeroCorto(d.consecutivo)}`, repintar: async () => refrescarTras() }) }, 'Enviar por WhatsApp') : null;
       // Todavía no hay nada que anular (Hacienda no ha aceptado el documento): se dice a la vista, no solo al pasar el mouse
       const espera = esVenta(d) && !anulado && (d.estado === 'pendiente' || d.estado === 'enviado')
         ? h('div.doc-espera', { role: 'note' }, h('b', 'Esperando a Hacienda. '), 'Todavía no se puede anular: podrá hacerlo cuando Hacienda lo acepte. Toque la fila para ver qué significa y qué hacer.')
@@ -736,7 +738,7 @@ export default {
           h('span.c-total.der', (nc ? '−' : '') + money(d.total)),
           h('span.c-est', h('span.chip.' + (CLASE_ESTADO[d.estado] || ''), ETQ_ESTADO[d.estado] || d.estado), anulado ? h('span.chip.anulado', 'Anulado') : null, d.atendida && d.estado === 'rechazado' ? h('span.chip.anulado', 'Atendido') : null,
             nDev ? h('span.chip.nota', 'Con devolución') : null, nDeb ? h('span.chip.nota', 'Con nota de débito') : null)),
-        h('div.doc-fbot', primero, reimprimir, reenviar, extra),
+        h('div.doc-fbot', primero, reimprimir, reenviar, whats, extra),
         espera);
     }
 
@@ -992,9 +994,11 @@ export default {
       const puedeCorreo = correoActivo(app) && !!c.cliente_snapshot && c.estado === 'aceptado';
       const reenviar = boton('Reenviar al correo', '', () => reenviarPorCorreo(c, ctx),
         puedeCorreo ? '' : !correoActivo(app) ? 'el correo todavía no está activo' : !c.cliente_snapshot ? 'no tiene cliente' : 'Hacienda todavía no lo acepta');
+      const porWhatsapp = boton('Enviar por WhatsApp', '', () => enviarPorWhatsapp(c, { titulo: `${NOMBRES_DOCUMENTO[c.tipo_doc] || 'Documento'} N.° ${numeroCorto(c.consecutivo)}`, repintar: () => ctx.repintar(true) }),
+        c.estado === 'aceptado' ? '' : 'Hacienda todavía no lo acepta');
       const reimprimir = boton('Reimprimir', '', () => reimprimirComprobante(c.id, { admin: app.admin }), '');
       return h('div.doc-barra', { role: 'group', 'aria-label': 'Acciones rápidas del documento' },
-        h('div.doc-barra-bot', reemplazar, anular, reimprimir, reenviar),
+        h('div.doc-barra-bot', reemplazar, anular, reimprimir, reenviar, porWhatsapp),
         motivos.length ? h('small.doc-barra-motivo', motivos.join(' ')) : null);
     }
 

@@ -15,6 +15,7 @@ import { flotanteSinpe } from './sinpe_flotante.js';
 import { TARIFAS_IVA, tarifaDeLinea, desgloseIva, tarifaHabitual } from './iva.js';
 import { infoActividad, textoActividad } from './actividades.js';
 import { ordenarMenu } from './orden_menu.js';
+import { enviarPorWhatsappDeCaja } from './m_whatsapp_factura.js';
 import { h, money, money0, alinearColones, num, leerNumero, toast, modal, pedir, confirmar, conBoton, esqueleto, bloqueError, nombreLocal, textoDeError, TIPOS_SERVICIO, TIPOS_DOC, TIPOS_ID, MEDIOS, describirEstado, traducirHacienda, numeroDoc, nombrePropio } from './util.js';
 
 const CSS_URL = new URL('../css/caja.css', import.meta.url).href;
@@ -1980,7 +1981,7 @@ export default {
         } catch (e) {
           impEstado.className = 'tenue-linea msg-mal'; impEstado.hidden = false;
           impEstado.textContent = 'No se pudo imprimir: ' + textoDeError(e) + ' Toque «Imprimir otra vez»; si sigue igual, avise a un administrador (Administración, Configuración).';
-          btnReintento.hidden = false; // el único caso en que aparece un botón de imprimir en la pantalla de éxito con impresión automática
+          btnReintento.hidden = false; btnWhats.hidden = false; // el único caso en que aparece un botón de imprimir en la pantalla de éxito con impresión automática
         }
       }
       // Pagos, efectivo recibido y vuelto: salen de lo que guardó el servidor
@@ -1999,6 +2000,8 @@ export default {
       const btnNueva = h('button.btn.primario.grande', { type: 'button', onclick: () => { cerrarM(); nuevaCuenta(); } }, 'Cerrar');
       const btnImprimir = h('button.btn.primario.grande', { type: 'button', onclick: () => imprimir(fmtPrincipal) }, 'Imprimir ' + nombrePrincipal);
       const btnReintento = h('button.btn', { type: 'button', hidden: true, onclick: () => imprimir(fmtPrincipal) }, 'Imprimir otra vez');
+      // Si la impresora falla, el cliente puede recibir los archivos por WhatsApp (solo con documento aceptado y cliente identificado)
+      const btnWhats = h('button.btn', { type: 'button', hidden: true, onclick: () => enviarPorWhatsappDeCaja(comp, { titulo: (TIPOS_DOC[comp.tipo_doc] || 'Comprobante') + (numeroDoc(comp.consecutivo) ? ' N.° ' + numeroDoc(comp.consecutivo) : '') }) }, 'Enviar por WhatsApp');
       const contenido = h('div.exito',
         h('div.gran', '✓ Cobro registrado'),
         aviso ? h('div.error-caja', aviso) : null,
@@ -2008,7 +2011,7 @@ export default {
         estadoBox, msgEstado, impEstado,
         h('div.botones',
           // Si la impresión automática está apagada (su valor de fábrica en el celular), lo primero es entregar el comprobante: «Imprimir» va primero y destacado, y «Cerrar» pasa a segundo
-          ...(aj.auto ? [btnNueva, btnReintento] : [btnImprimir, btnNueva])));
+          ...(aj.auto ? [btnNueva, btnReintento, btnWhats] : [btnImprimir, btnNueva])));
       const mo = modal({ titulo: 'Cobro listo', contenido, ancho: 520, alCerrar: () => { abierto = false; dejarDeVigilar(); if (vivo && buscador && fino()) buscador.inp.focus(); } });
       cerrarM = mo.cerrar;
       if (aj.auto) imprimir(fmtPrincipal);
