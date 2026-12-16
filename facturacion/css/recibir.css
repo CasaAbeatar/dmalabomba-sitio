@@ -325,16 +325,16 @@
 .rc-lin[data-modo="pregunta"] .rc-panel{border-top:1px dashed var(--linea2);background:#fffdf8}
 
 /* Fila compacta de una línea lista: punto, nombre, cantidad, costo con el ₡ siempre en la misma columna, estado y «Cambiar» */
-.rc-fila-lista{display:grid;grid-template-columns:.8rem minmax(0,1fr) 6.2rem 10.4rem 2.6rem auto;gap:.2rem .7rem;align-items:center;padding:.4rem .9rem .4rem .8rem;min-height:56px;font-variant-numeric:tabular-nums}
+.rc-fila-lista{display:grid;grid-template-columns:.8rem minmax(0,1fr) 6.2rem 12.8rem 2.6rem auto;gap:.2rem .7rem;align-items:center;padding:.4rem .9rem .4rem .8rem;min-height:56px;font-variant-numeric:tabular-nums}
 .rc-l-nom{min-width:0;overflow-wrap:anywhere}
 .rc-l-cant{text-align:right;color:var(--tinta2)}
 .rc-l-est{color:var(--tinta2);font-size:.9rem}
 .rc-l-acc .btn{min-width:5.6rem;padding-inline:.8rem}
 .rc-l-costo{display:flex;justify-content:flex-end}
-.rc-mon{display:inline-grid;grid-template-columns:.9rem 4.4rem 4.2rem;align-items:baseline;font-variant-numeric:tabular-nums}
+.rc-mon{display:inline-grid;grid-template-columns:.9rem 6.6rem 4.2rem;column-gap:.45rem;align-items:baseline;white-space:nowrap;font-variant-numeric:tabular-nums}
 .rc-mon i{font-style:normal}
 .rc-mon b{font-weight:inherit;text-align:right}
-.rc-mon small{margin-left:.45rem;color:var(--tinta2);font-size:.82rem;white-space:nowrap}
+.rc-mon small{margin-left:0;color:var(--tinta2);font-size:.82rem;white-space:nowrap}
 
 /* La pregunta */
 .rc-pregunta{padding:.9rem 1.1rem 1rem}
@@ -398,7 +398,7 @@
 @media (max-width:860px){
   .rc-fila-lista{grid-template-columns:.8rem minmax(0,1fr) auto auto;grid-template-areas:"p n n e" ". c k k" ". a a a";padding:.55rem .8rem .55rem .7rem}
   .rc-fila-lista>.rc-punto{grid-area:p}.rc-l-nom{grid-area:n}.rc-l-est{grid-area:e}.rc-l-cant{grid-area:c;text-align:left}.rc-l-costo{grid-area:k}.rc-l-acc{grid-area:a;justify-self:end}
-  .rc-mon{grid-template-columns:1rem 5.4rem 4rem}
+  .rc-mon{grid-template-columns:1rem 6.6rem 4.2rem}
   .rc-pregunta{padding:.8rem .8rem .9rem}
   .rc-ops,.rc-ops.rc-ops-que,.rc-ops.rc-ops-que.dos{grid-template-columns:minmax(0,1fr)}
   .rc-q-pie,.rc-q-izq{flex-direction:column;align-items:stretch}
