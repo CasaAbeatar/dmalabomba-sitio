@@ -64,6 +64,7 @@ $prueba2 = @"
 `$ErrorActionPreference = 'Stop'
 . '$kit\config.ps1'
 . '$kit\funciones pantallas.ps1'
+`$script:PanEdadMin = 0
 `$l = Pan-Listas '$vid'
 'PROPIAS=' + ((`$l.Propias.Keys | Sort-Object) -join ',')
 'COMUNES=' + @(`$l.Comunes).Count
