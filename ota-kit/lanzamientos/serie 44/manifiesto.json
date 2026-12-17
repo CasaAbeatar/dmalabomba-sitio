@@ -1,0 +1,113 @@
+{
+  "formato": 1,
+  "emitido": "2026-12-17T18:56:30Z",
+  "caduca": "2027-12-17T18:56:30Z",
+  "lanzamientos": [
+    {
+      "version": "3.7 ota 26nov",
+      "serie": 37,
+      "estaciones": [
+        "caja-pollos"
+      ],
+      "desde": "2026-11-26T23:30:00Z",
+      "url": "https://www.dmalabomba.com/kit-caja/ota/paquetes/kit-37.zip",
+      "sha256": "a81b0fda199c8646bbacf818b173c8bb60c65295656442c4e900456f79f32d46",
+      "bytes": 85202,
+      "minimo_actualizador": 1,
+      "notas": "v3.7: actualizador en el aire sobre la v3.6 del 21 nov (subdominio facturacion.dmalabomba.com). Primera instalacion manual; primero solo la caja de Pollos"
+    },
+    {
+      "version": "3.8 dominios 27nov",
+      "serie": 38,
+      "estaciones": [
+        "caja-pollos"
+      ],
+      "desde": "2026-11-27T16:51:11Z",
+      "url": "https://www.dmalabomba.com/kit-caja/ota/paquetes/kit-38.zip",
+      "sha256": "405e1e4f70c3e3f19d149befefae5843c7fd38bc9393db9cfa8a5a0a880a0f63",
+      "bytes": 93829,
+      "minimo_actualizador": 1,
+      "notas": ""
+    },
+    {
+      "version": "3.9 impresion directa 4dic",
+      "serie": 39,
+      "estaciones": [
+        "caja-pollos"
+      ],
+      "desde": "2026-12-04T22:55:43Z",
+      "url": "https://www.dmalabomba.com/kit-caja/ota/paquetes/kit-39.zip",
+      "sha256": "8fd19e9884af6c820fbe2c265b64d6563e5df24553df98fe8f0936736cf11e0d",
+      "bytes": 2282714,
+      "minimo_actualizador": 1,
+      "notas": "Impresion directa ESC/POS, caja de dinero, pasos 22 a 26, tarea al encender; fusiona el respaldo DNS 28 nov"
+    },
+    {
+      "version": "4.0 receptor de ordenes 4dic",
+      "serie": 40,
+      "estaciones": [
+        "caja-pollos"
+      ],
+      "desde": "2026-12-04T23:31:05Z",
+      "url": "https://www.dmalabomba.com/kit-caja/ota/paquetes/kit-40.zip",
+      "sha256": "756bc4dd99d4295bdb3132f50022c1cda928335328bfdf65cecb66bb5899c42b",
+      "bytes": 2308316,
+      "minimo_actualizador": 1,
+      "notas": "v4.0: receptor de ordenes firmadas sobre la v3.9 impresion directa; llave de ordenes 03769bf7; paso 27 asegurar receptor"
+    },
+    {
+      "version": "4.1 icono control remoto 4dic",
+      "serie": 41,
+      "estaciones": [
+        "caja-pollos"
+      ],
+      "desde": "2026-12-05T00:36:41Z",
+      "url": "https://www.dmalabomba.com/kit-caja/ota/paquetes/kit-41.zip",
+      "sha256": "1b08062ca46baa158201acb571fccec4c5e6bbbbf0348741ea302766439852fb",
+      "bytes": 2332831,
+      "minimo_actualizador": 1,
+      "notas": "v4.1: icono propio de Control remoto y limpieza de accesos repetidos del escritorio"
+    },
+    {
+      "version": "4.2 llave de ordenes 4dic",
+      "serie": 42,
+      "estaciones": [
+        "caja-pollos",
+        "caja-soda"
+      ],
+      "desde": "2026-12-05T00:42:53Z",
+      "url": "https://www.dmalabomba.com/kit-caja/ota/paquetes/kit-42.zip",
+      "sha256": "fd059e96fd61d1dce4dc335f7feb6518c74e5cb8cdf9eda1821c56d04a9b9895",
+      "bytes": 2332748,
+      "minimo_actualizador": 1,
+      "notas": "v4.2: devuelve la llave publica de ordenes (kid 03769bf7) que el paquete 4.1 llevo vacia; el empaquetador ya no publica sin llave. Incluye icono de Control remoto y limpieza de accesos de la 4.1"
+    },
+    {
+      "version": "4.3 llave permanente, actualizar kit y WiFi estable 5dic",
+      "serie": 43,
+      "estaciones": [
+        "caja-pollos",
+        "caja-soda"
+      ],
+      "desde": "2026-12-05T18:29:08Z",
+      "url": "https://www.dmalabomba.com/kit-caja/ota/paquetes/kit-43.zip",
+      "sha256": "f473ad97ce29731a23f491f9f1d275c108bd255b498e63b129563d35142bccf2",
+      "bytes": 2376014,
+      "minimo_actualizador": 1,
+      "notas": "v4.3: la llave de ordenes queda respaldada y se restaura sola si un paquete la trae vacia; icono Actualizar kit en el escritorio; paso 29 WiFi estable (sin apagado por ahorro de energia en el adaptador ni en los USB)"
+    },
+    {
+      "version": "p1.1 pantallas de la Soda 17dic",
+      "serie": 44,
+      "estaciones": [
+        "pantallas-soda"
+      ],
+      "desde": "2026-12-17T18:56:30Z",
+      "url": "https://www.dmalabomba.com/kit-caja/ota/paquetes/kit-44.zip",
+      "sha256": "48d9350b92a85f108516f8d02cc34d211ec4adc644170a342ade9f489562b608",
+      "bytes": 160063,
+      "minimo_actualizador": 1,
+      "notas": "p1.1 pantallas: iconos nuevos de Reparar y Actualizar kit, carpeta Videos TV en el Escritorio"
+    }
+  ]
+}

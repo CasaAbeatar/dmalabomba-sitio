@@ -1,0 +1,4 @@
+Serie 44 (p1.1 pantallas de la Soda 17dic), solo para la estacion pantallas-soda.
+kit-44.zip: paquete del kit de pantallas p1.1. sha256 48d9350b92a85f108516f8d02cc34d211ec4adc644170a342ade9f489562b608
+manifiesto.json y manifiesto.json.firma: manifiesto firmado el 17 dic 2026 con las series 37 a 44, LISTOS para publicar en dma-sitio (kit-caja/ota/) cuando se publique desde la carpeta de la ultima publicacion buena.
+La mini PC recibio esta version el 17 dic 2026 por orden firmada (el repositorio es publico y la orden trae la huella del zip).
