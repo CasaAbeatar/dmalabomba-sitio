@@ -1,0 +1,21 @@
+name: Prueba del kit de pantallas p1.0 en Windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [kit-pantallas-v1]
+    paths: ['kit pc pantallas/**', 'pruebas windows/probar kit pantallas.ps1', '.github/workflows/prueba-kit-pantallas.yml']
+jobs:
+  pantallas:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Kit de pantallas - sintaxis, identidad, reproductor con VLC falso, orden de reinicio, vigilante de red (Windows PowerShell 5.1)
+        shell: powershell
+        working-directory: pruebas windows
+        run: ./"probar kit pantallas.ps1"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resultados-kit-pantallas
+          path: pruebas windows/resultados
