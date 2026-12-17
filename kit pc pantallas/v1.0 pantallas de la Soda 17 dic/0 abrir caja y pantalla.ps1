@@ -69,7 +69,7 @@ function Iniciar-Tv($n, $archivos, $firma, $vlc, $nPant) {
 
 while ($true) {
   try {
-    [void][LBPantalla]::SetThreadExecutionState(0x80000003)   # pantalla y PC siempre encendidas mientras corre el reproductor
+    [void][LBPantalla]::SetThreadExecutionState([uint32]2147483651)   # pantalla y PC siempre encendidas mientras corre el reproductor
     $vlc = $Reproductor; if (-not $vlc) { $vlc = Pan-Buscar-Vlc }
     $nPant = [Math]::Max(1, [System.Windows.Forms.Screen]::AllScreens.Count)
     $nUsar = [Math]::Min($nPant, $MaxPantallas)
