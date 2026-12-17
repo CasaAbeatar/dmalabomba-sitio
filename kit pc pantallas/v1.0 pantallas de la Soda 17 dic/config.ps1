@@ -39,7 +39,7 @@ $SegundosVigilar = 15                              # cada cuanto se revisa; mas 
 
 # --- v2 (16 nov): identidad de la computadora y latido hacia el panel ---
 # La identidad (Soda o Pollos) se guarda UNA vez en esta PC y no depende de la empresa que se use en el facturador.
-$VersionKit       = "p1.0 pantallas de la Soda 17dic"
+$VersionKit       = "p1.1 pantallas de la Soda 17dic"
 # v3.4: sitios que NO cuentan como salir del sistema (el kit solo registra dominios visitados; ver 19 navegacion.ps1). Emil puede agregar o quitar.
 $SitiosPermitidos = @("dmalabomba.com", "polloslabomba.com", "sodalabomba.com", "supabase.co", "localhost", "127.0.0.1", "hacienda.go.cr", "remotedesktop.google.com", "google.com")
 $SupabaseUrl      = "https://dwlbcbtwdungyrykgahm.supabase.co"
