@@ -54,7 +54,7 @@ Log ("Salida de la prueba de paquete e identidad:`r`n" + $o)
 Prueba "paquete completo (Verificar-Paquete no devuelve faltantes)" ($o -match "FALTAN=\s*[\r\n]")
 Prueba "identidad pantallas-soda reconocida como ok" ($o -match "IDENT=ok")
 Prueba "Pista-Estacion devuelve pantallas-soda en modo pantallas" ($o -match "PISTA=pantallas-soda")
-Prueba "modo pantallas activo y version p1.0" (($o -match "MODO=True") -and ($o -match "VERSION=p1\.0"))
+Prueba "modo pantallas activo y version p1.1" (($o -match "MODO=True") -and ($o -match "VERSION=p1\.1"))
 
 # 3) Listas de videos, huella y argumentos de VLC
 $r = Join-Path $tmp "r"; $vid = Join-Path $r "videos"; $dat = Join-Path $r "datos"
