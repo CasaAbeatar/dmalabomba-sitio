@@ -524,6 +524,7 @@ try {
   $cands = @()
   foreach ($l in @($m.lanzamientos)) {
     $est2 = @($l.estaciones); if (($est2 -notcontains "*") -and ($est2 -notcontains $est)) { continue }
+    if ($ModoPantallas -and ($est2 -notcontains $est)) { continue }
     $desdeL = [DateTime]::Parse([string]$l.desde, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal -bor [Globalization.DateTimeStyles]::AssumeUniversal)
     if ($desdeL -gt $tAhora) { continue }
     if ([int]$l.minimo_actualizador -gt $VersionActualizador) { continue }

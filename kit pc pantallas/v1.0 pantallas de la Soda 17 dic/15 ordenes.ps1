@@ -57,7 +57,7 @@ function Ord-Identidad {
     if (-not (Test-Path -LiteralPath $f)) { continue }
     try {
       $o = (Ord-Texto-Archivo $f) | ConvertFrom-Json
-      if (($o.estacion -in @("caja-soda", "caja-pollos")) -and $o.token -and ($o.pc -eq $env:COMPUTERNAME)) { return $o }
+      if (($o.estacion -in @("caja-soda", "caja-pollos", "pantallas-soda")) -and $o.token -and ($o.pc -eq $env:COMPUTERNAME)) { return $o }
     } catch { Write-Verbose "equipo.json ilegible" }
   }
   return $null

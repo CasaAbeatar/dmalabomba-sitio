@@ -50,6 +50,7 @@ if ($Aplicar) {
     & ipconfig.exe /flushdns 2>&1 | Out-Null
   } catch { Dice ("No se pudo cambiar el DNS: " + $_.Exception.Message); }
   $nombre = ([Uri]$UrlCaja).DnsSafeHost
+  if ($ModoPantallas -and $SupabaseUrl) { $nombre = ([Uri]$SupabaseUrl).DnsSafeHost }
   $res = Resolver-Local $nombre 6000
   if ($res.ok) {
     Dice ("DNS publicos fijados en " + $ad.Name + ": " + ($lista -join ", ") + ". " + $nombre + " resuelve. Para devolver el DNS como estaba: RESTAURAR DNS.bat.")

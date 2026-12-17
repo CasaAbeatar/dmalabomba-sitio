@@ -10,8 +10,17 @@ function Pan-Buscar-Vlc {
   return $null
 }
 
+function Pan-Extender {
+  # Pone los monitores en modo Extender (SDC_TOPOLOGY_EXTEND + SDC_APPLY). No toca resoluciones.
+  try { [void][W32]::SetDisplayConfig(0, [IntPtr]::Zero, 0, [IntPtr]::Zero, 0x84) } catch { return $false }
+  return $true
+}
+
 function Pan-Archivos-Video($carpeta) {
-  return @(Get-ChildItem -LiteralPath $carpeta -File -ErrorAction SilentlyContinue | Where-Object { $script:ExtVideo -contains $_.Extension.ToLower() } | Sort-Object Name | ForEach-Object { $_.FullName })
+  # Se ignoran los archivos modificados hace menos de $PantallasEdadMinimaSeg segundos (todavia se estan copiando).
+  $edad = 20; if ($null -ne $script:PanEdadMin) { $edad = [int]$script:PanEdadMin }
+  $limite = [DateTime]::UtcNow.AddSeconds(-$edad)
+  return @(Get-ChildItem -LiteralPath $carpeta -File -ErrorAction SilentlyContinue | Where-Object { ($script:ExtVideo -contains $_.Extension.ToLower()) -and ($_.LastWriteTimeUtc -le $limite) } | Sort-Object Name | ForEach-Object { $_.FullName })
 }
 
 function Pan-Listas($raiz) {

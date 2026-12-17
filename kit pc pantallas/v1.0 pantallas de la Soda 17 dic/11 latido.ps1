@@ -44,9 +44,10 @@ while ($true) {
     }
     # --- Estado de la PC ---
     $pantallas = [System.Windows.Forms.Screen]::AllScreens.Count
-    $procs = @(Procesos-Navegador $Perfil)
+    $procs = @(); if (-not $ModoPantallas) { $procs = @(Procesos-Navegador $Perfil) }
     $ventanas = 0; $hayCaja = $false; $ventanasCliente = 0
-    foreach ($h in @(Ventanas-Nuestras $Perfil $procs)) {
+    $hs = @(); if (-not $ModoPantallas) { $hs = @(Ventanas-Nuestras $Perfil $procs) }
+    foreach ($h in $hs) {
       $t = [W32]::Titulo($h)
       if ([string]::IsNullOrWhiteSpace($t)) { continue }
       $ventanas++
@@ -59,7 +60,7 @@ while ($true) {
     $dentro = ($hora -ge $CajaCerradaAvisaDesde -and $hora -lt $CajaCerradaAvisaHasta)
     # --- Eventos por cambio de estado ---
     # Pantalla perdida: debe verse baja en 2 revisiones seguidas (evita falsos avisos por un parpadeo de Windows).
-    if ($ultPantallas -ge 2 -and $pantallas -lt 2) { $pantallasBajas++ } else { $pantallasBajas = 0 }
+    if ((-not $ModoPantallas) -and $ultPantallas -ge 2 -and $pantallas -lt 2) { $pantallasBajas++ } else { $pantallasBajas = 0 }
     if ($pantallasBajas -eq 2) { Registrar-Evento "pantalla_perdida" ("Se detectan {0} pantalla(s); antes {1}. Si se desconecto la tactil a proposito, es el plan B (una sola pantalla)" -f $pantallas, $ultPantallas) }
     if ($pantallasBajas -eq 0 -or $pantallasBajas -ge 2) { if ($pantallasBajas -eq 0) { $ultPantallas = $pantallas } }
     # Mantenimiento: si Salir.bat dejo su marca hace menos de 4 horas, el cierre de la caja es intencional y no se avisa.
@@ -124,7 +125,7 @@ while ($true) {
     } catch { Write-Verbose "sin estado de red" }
     # la base descarta el detalle si pasa de 3000 bytes: si crece, se quitan primero los datos lentos
     try { if ([Text.Encoding]::UTF8.GetByteCount(($detalle | ConvertTo-Json -Depth 5 -Compress)) -gt 2900) { foreach ($k in @("reinicios_inesperados_24h", "navegador_version", "windows_build", "espera_reinicio", "perfil_temporal", "usuario")) { $detalle.Remove($k) } } } catch { Write-Verbose "sin tamano" }
-    $verFact = $null; try { if (Get-Command Version-Facturador -ErrorAction SilentlyContinue) { $verFact = Version-Facturador } } catch { Write-Verbose "sin version del facturador" }
+    $verFact = $null; try { if ((-not $ModoPantallas) -and (Get-Command Version-Facturador -ErrorAction SilentlyContinue)) { $verFact = Version-Facturador } } catch { Write-Verbose "sin version del facturador" }
     $paquete = [ordered]@{
       version_kit = $VersionKit; pantallas = $pantallas; ventanas = $ventanas; internet_ok = (Probar-Internet)
       version_facturador = $verFact

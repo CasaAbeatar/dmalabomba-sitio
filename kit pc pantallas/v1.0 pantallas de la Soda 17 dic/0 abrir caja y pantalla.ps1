@@ -36,6 +36,8 @@ Anotar ("Reproductor iniciado. Kit {0}. Videos en {1}" -f $VersionKit, $CarpetaV
 New-Item -ItemType Directory -Force -Path $CarpetaVideos | Out-Null
 if (-not $Prueba) { [void](Pan-Detener-Vlc) }   # copias que hubieran quedado de una corrida anterior
 $carpetaListas = Join-Path $Datos "listas"
+if ($Prueba) { $script:PanEdadMin = 0 }
+$ultExtender = [DateTime]::MinValue
 $tvs = @{}                 # n -> @{ Proc; Firma; Desde; Reinicios; Recientes (lista de epochs); FallosResp; Archivos; Estado }
 $ultPantallas = -1
 $atendido = 0
@@ -50,6 +52,7 @@ function Iniciar-Tv($n, $archivos, $firma, $vlc, $nPant) {
   $t = $tvs[$n]
   if (-not $t) { $t = @{ Proc = $null; Firma = ""; Desde = $null; Reinicios = 0; Recientes = @(); FallosResp = 0; Archivos = 0; Estado = "" }; $tvs[$n] = $t }
   Detener-Tv $n
+  $t.UltimoIntento = Get-Date
   $lista = Join-Path $carpetaListas ("tv" + $n + ".m3u8")
   Pan-Escribir-Lista $lista $archivos
   $idx = [Math]::Min($n - 1, $nPant - 1)
@@ -57,6 +60,7 @@ function Iniciar-Tv($n, $archivos, $firma, $vlc, $nPant) {
   try {
     $t.Proc = Start-Process -FilePath $vlc -ArgumentList $args2 -PassThru
     $null = $t.Proc.Handle
+    try { $t.Proc.PriorityClass = "Normal" } catch { $null = 1 }
     $t.Firma = $firma; $t.Desde = Get-Date; $t.Archivos = @($archivos).Count; $t.FallosResp = 0; $t.Estado = "reproduciendo"
     Anotar ("TV{0}: reproduciendo {1} video(s) en la pantalla {2} (pid {3})" -f $n, $t.Archivos, ($idx + 1), $t.Proc.Id)
     return $true
@@ -72,12 +76,16 @@ while ($true) {
     [void][LBPantalla]::SetThreadExecutionState([uint32]2147483651)   # pantalla y PC siempre encendidas mientras corre el reproductor
     $vlc = $Reproductor; if (-not $vlc) { $vlc = Pan-Buscar-Vlc }
     $nPant = [Math]::Max(1, [System.Windows.Forms.Screen]::AllScreens.Count)
+    if ((-not $Prueba) -and $nPant -lt $MaxPantallas -and ((Get-Date) - $ultExtender).TotalMinutes -ge 3) {
+      $ultExtender = Get-Date
+      if (Pan-Extender) { Start-Sleep -Seconds 3; $nPant = [Math]::Max(1, [System.Windows.Forms.Screen]::AllScreens.Count); Anotar ("Se pidio modo Extender a Windows; pantallas ahora: {0}" -f $nPant) }
+    }
     $nUsar = [Math]::Min($nPant, $MaxPantallas)
     if ($ultPantallas -ne $nPant) {
       if ($ultPantallas -ge 0) {
         Anotar ("Cambio el numero de pantallas: antes {0}, ahora {1}. Se reacomodan los reproductores." -f $ultPantallas, $nPant)
         Registrar-Evento "pantallas_cambio" ("Pantallas detectadas: antes {0}, ahora {1}" -f $ultPantallas, $nPant)
-        foreach ($k in @($tvs.Keys)) { Detener-Tv $k; $tvs[$k].Firma = "" }
+        foreach ($k in @($tvs.Keys)) { Detener-Tv $k; $tvs[$k].Firma = ""; $tvs[$k].Desde = $null }
       } else { Anotar ("Pantallas detectadas al arrancar: {0}" -f $nPant) }
       $ultPantallas = $nPant
     }
@@ -87,7 +95,7 @@ while ($true) {
       $pedido = 0; try { $pedido = [int64](([IO.File]::ReadAllText($flag)).Trim()) } catch { $pedido = Epoch }
       Remove-Item -LiteralPath $flag -Force -ErrorAction SilentlyContinue
       Anotar "Reinicio del reproductor pedido por una orden."
-      foreach ($k in @($tvs.Keys)) { Detener-Tv $k; $tvs[$k].Firma = "" }
+      foreach ($k in @($tvs.Keys)) { Detener-Tv $k; $tvs[$k].Firma = ""; $tvs[$k].Desde = $null; $tvs[$k].UltimoIntento = $null }
       if (-not $Prueba) { [void](Pan-Detener-Vlc) }
       $atendido = $pedido
     }
@@ -117,7 +125,10 @@ while ($true) {
         $motivo = "primer arranque"
         if ($t -and $t.Firma -and $t.Firma -ne $firma -and $vivo) { $motivo = "cambiaron los videos" }
         elseif ($t -and $t.Desde -and -not $vivo) { $motivo = "el reproductor se habia cerrado" }
-        if ($t -and $t.Estado -eq "no arranco" -and $t.Desde -and (((Get-Date) - $t.Desde).TotalSeconds -lt 30)) { continue }   # no martillar si no arranca
+        if ($t -and $t.UltimoIntento) {   # no martillar: 10 s normal, 60 s si ya se reinicio 3 veces en 10 min
+          $espera = 10; if (@($t.Recientes).Count -ge 3) { $espera = 60 }
+          if (((Get-Date) - $t.UltimoIntento).TotalSeconds -lt $espera -and -not $vivo) { continue }
+        }
         $ok = Iniciar-Tv $n $lista $firma $vlc $nPant
         $t = $tvs[$n]
         if ($t.Desde -and $motivo -ne "primer arranque" -and $motivo -ne "cambiaron los videos") {

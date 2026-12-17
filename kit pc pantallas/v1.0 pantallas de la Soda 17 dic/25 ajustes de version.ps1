@@ -35,7 +35,7 @@ if (-not $Prueba) {
   try {
     $r = Get-ScheduledTask -TaskName "La Bomba Kit - Red" -TaskPath "\La Bomba\" -ErrorAction SilentlyContinue
     if (-not $r) { Anotar (Registrar-Tarea-Red); $res["tarea_red"] = "creada" } else { $res["tarea_red"] = "ya estaba" }
-    $res["red_reinicio"] = (Pan-Reiniciar-Red-Tarea); Anotar ("Vigilante de red: " + $res["red_reinicio"])
+    $res["red_reinicio"] = (Pan-Reiniciar-Red-Tarea); Anotar ("Vigilante de red: " + $res["red_reinicio"]); if ([string]$res["red_reinicio"] -like "no se pudo*") { $todoBien = $false }
   } catch { $todoBien = $false; $res["tarea_red"] = "fallo: " + $_.Exception.Message; Anotar ("Tarea de red FALLO: " + $_.Exception.Message) }
   try { $res["acceso_actualizar"] = (Crear-Acceso-Actualizar); [void](Limpiar-Accesos); Anotar "Accesos: icono Actualizar kit listo y limpieza hecha." } catch { $res["accesos"] = "fallo: " + $_.Exception.Message; Anotar ("Accesos fallo: " + $_.Exception.Message) }
 }

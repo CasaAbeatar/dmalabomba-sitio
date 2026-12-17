@@ -84,7 +84,7 @@ function Perfiles-Wifi {
 }
 function Probar-Wifis($motivo) {
   # Recorre cada red guardada: conecta, espera y mide. Se queda con la primera que da internet. Devuelve el nombre o "".
-  $wifi = @(Adaptadores-Fisicos | Where-Object { Es-Wifi $_ -and [string]$_.Status -ne "Disabled" -and [string]$_.Status -ne "Not Present" })
+  $wifi = @(Adaptadores-Fisicos | Where-Object { (Es-Wifi $_) -and ([string]$_.Status -ne "Disabled") -and ([string]$_.Status -ne "Not Present") })
   if ($wifi.Count -eq 0) { Anotar "WiFi: no hay adaptador WiFi disponible."; return "" }
   $perfiles = Perfiles-Wifi
   if ($perfiles.Count -eq 0) { Anotar "WiFi: no hay ninguna red guardada en esta PC (hay que guardar al menos una)."; return "" }
@@ -134,7 +134,7 @@ function Paso-Escalera($nivel, $acciones) {
       Start-Sleep -Seconds 8
     }
     5 {
-      if (Hay-Salida-Ip) {
+      if ((Hay-Salida-Ip) -and ($DnsPublicoRespaldo -eq $true)) {
         $s = Join-Path $PSScriptRoot "26 dns publico.ps1"
         if ($Prueba) { Anotar "[prueba] pondria DNS publicos"; return $false }
         if (Test-Path -LiteralPath $s) {
