@@ -167,7 +167,7 @@ Paso "31 Vigilante de red (tarea programada como SYSTEM)" {
 }
 
 # 11) Accesos: solo Reparar y Actualizar kit en el Escritorio; en el inicio solo Latido y Reproductor
-Paso "Dejar solo los iconos permitidos y quitar repetidos" { [void](Crear-Acceso-Actualizar); Limpiar-Accesos; Limpiar-Inicio }
+Paso "Dejar solo los iconos permitidos y quitar repetidos" { [void](Crear-Acceso-Actualizar); Limpiar-Accesos; Write-Output (Pan-Iconos $Carpeta); Limpiar-Inicio }
 
 # 12) Latido: se arranca con el codigo nuevo y se comprueba que de verdad arranco
 Paso "11 Iniciar el latido hacia el panel" {

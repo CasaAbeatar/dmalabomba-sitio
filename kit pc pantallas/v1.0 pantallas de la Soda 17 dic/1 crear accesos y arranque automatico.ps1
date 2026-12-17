@@ -2,6 +2,7 @@
 param([switch]$Silencioso)
 . "$PSScriptRoot\config.ps1"
 . "$PSScriptRoot\funciones.ps1"
+. "$PSScriptRoot\funciones pantallas.ps1"
 New-Item -ItemType Directory -Force -Path $Carpeta | Out-Null
 New-Item -ItemType Directory -Force -Path $Datos | Out-Null
 # Migracion desde versiones anteriores: perfil, identidad y registros pasan a la subcarpeta datos.
@@ -84,4 +85,4 @@ Hacer-Acceso "$escr\Reparar.lnk" "6 reparar.ps1" "Cierra y vuelve a abrir los re
 Write-Host "Listo. Accesos creados en el escritorio y en el inicio de Windows (para todos los usuarios)."
 if ($fallosCopia.Count -gt 0) { throw ("No se pudo copiar: " + ($fallosCopia -join ", ") + " (los demas archivos y los accesos si quedaron)") }
 # v3.9: iconos propios (el facturador segun la empresa; reparar distinto).
-try { [void](Crear-Acceso-Actualizar) } catch { Write-Output ("No se pudo crear el icono Actualizar kit: " + $_.Exception.Message) }   # v4.3
+try { [void](Crear-Acceso-Actualizar); Write-Output (Pan-Iconos $Carpeta) } catch { Write-Output ("No se pudo crear el icono Actualizar kit: " + $_.Exception.Message) }   # v4.3

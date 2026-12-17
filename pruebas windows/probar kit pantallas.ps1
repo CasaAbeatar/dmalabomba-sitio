@@ -84,6 +84,19 @@ Prueba "extension .mkv aceptada en Pantalla 3" ($o2 -match "TV3=1")
 Prueba "la huella de la lista es estable y distinta entre listas" (($o2 -match "FIRMA_ESTABLE=True") -and ($o2 -match "FIRMA_DISTINTA=True"))
 Prueba "argumentos de VLC: bucle, pantalla completa, pantalla 1, sin audio, lista entre comillas" (($o2 -match "--loop") -and ($o2 -match "--fullscreen") -and ($o2 -match "screennumber=1") -and ($o2 -match "--no-audio") -and ($o2 -match '"C:\\x\\tv1\.m3u8"'))
 
+# 3b) Iconos nuevos: se escriben y son .ico validos
+$prueba4 = @"
+`$ErrorActionPreference = 'Stop'
+. '$kit\config.ps1'
+. '$kit\funciones pantallas.ps1'
+'ICONOS=' + (Pan-Iconos '$tmp\kitinst')
+foreach (`$n in 'actualizar-kit.ico','reparar.ico') { `$b = [IO.File]::ReadAllBytes('$tmp\kitinst\iconos\' + `$n); 'ICO ' + `$n + '=' + (`$b[0] -eq 0 -and `$b[2] -eq 1 -and `$b.Length -gt 1000) }
+"@
+Set-Content -LiteralPath "$tmp\prueba4.ps1" -Value $prueba4 -Encoding UTF8
+$o5 = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$tmp\prueba4.ps1" 2>&1 | Out-String)
+Log ("Iconos: " + $o5)
+Prueba "iconos de Reparar y Actualizar kit se escriben como .ico validos" (($o5 -match "ICONOS=iconos listos") -and ($o5 -match "ICO actualizar-kit.ico=True") -and ($o5 -match "ICO reparar.ico=True"))
+
 # 4) El reproductor con un programa de mentira: arranca, se recupera, atiende la orden de reinicio y detecta videos nuevos
 $stub = Join-Path $tmp "vlc falso.cmd"
 Set-Content -LiteralPath $stub -Value "@echo off`r`nping -n 900 127.0.0.1 >nul" -Encoding ASCII

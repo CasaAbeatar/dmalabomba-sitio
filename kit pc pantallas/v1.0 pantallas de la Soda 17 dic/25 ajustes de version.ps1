@@ -37,7 +37,7 @@ if (-not $Prueba) {
     if (-not $r) { Anotar (Registrar-Tarea-Red); $res["tarea_red"] = "creada" } else { $res["tarea_red"] = "ya estaba" }
     $res["red_reinicio"] = (Pan-Reiniciar-Red-Tarea); Anotar ("Vigilante de red: " + $res["red_reinicio"]); if ([string]$res["red_reinicio"] -like "no se pudo*") { $todoBien = $false }
   } catch { $todoBien = $false; $res["tarea_red"] = "fallo: " + $_.Exception.Message; Anotar ("Tarea de red FALLO: " + $_.Exception.Message) }
-  try { $res["acceso_actualizar"] = (Crear-Acceso-Actualizar); [void](Limpiar-Accesos); Anotar "Accesos: icono Actualizar kit listo y limpieza hecha." } catch { $res["accesos"] = "fallo: " + $_.Exception.Message; Anotar ("Accesos fallo: " + $_.Exception.Message) }
+  try { $res["acceso_actualizar"] = (Crear-Acceso-Actualizar); $res["iconos"] = (Pan-Iconos $Carpeta); Anotar ("Iconos: " + $res["iconos"]); [void](Limpiar-Accesos); Anotar "Accesos: icono Actualizar kit listo y limpieza hecha." } catch { $res["accesos"] = "fallo: " + $_.Exception.Message; Anotar ("Accesos fallo: " + $_.Exception.Message) }
 }
 $salida = [ordered]@{ version = $VersionKit; hecho_en = (Get-Date).ToString("s"); intentos = $intentos; completo = $todoBien; resultado = $res }
 try { ($salida | ConvertTo-Json -Depth 4) | Set-Content -LiteralPath $marca -Encoding UTF8 } catch { Anotar ("No se pudo escribir " + $marca + ": " + $_.Exception.Message) }
