@@ -119,11 +119,8 @@ $vigentes = @(Get-ChildItem -LiteralPath $PSScriptRoot -File | Where-Object { $_
 Paso "Apartar archivos de versiones anteriores (no se borran)" { Apartar-Archivos-Viejos $vigentes }
 
 # 5) Carpeta de los videos: C:\Pantallas\videos con una subcarpeta por televisor. Cualquier usuario puede copiar videos ahi.
-Paso "Carpeta de videos (C:\Pantallas\videos con tv1 a tv4)" {
-  New-Item -ItemType Directory -Force -Path $CarpetaVideos | Out-Null
-  foreach ($n in 1..4) { New-Item -ItemType Directory -Force -Path (Join-Path $CarpetaVideos ("tv" + $n)) | Out-Null }
-  & icacls.exe (Split-Path -Parent $CarpetaVideos) /grant "*S-1-5-32-545:(OI)(CI)M" /C 2>&1 | Out-Null
-  Write-Output ("Carpeta lista: " + $CarpetaVideos)
+Paso "Carpeta de videos en el Escritorio (Videos TV con tv1 a tv4)" {
+  Write-Output (Pan-Carpeta-Videos)
 }
 
 # 6) IDENTIDAD: estacion "pantallas-soda". El codigo de enlace (un solo uso) llega con -Codigo; si no, se pide en pantalla.

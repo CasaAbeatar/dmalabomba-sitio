@@ -613,3 +613,22 @@ function Pan-Iconos($carpeta) {
     return "iconos listos"
   } catch { return ("iconos: " + $_.Exception.Message) }
 }
+
+function Pan-Carpeta-Videos {
+  # La carpeta de videos esta en el Escritorio ("Videos TV"): se copian ahi los videos. Crea tv1..tv4, da permiso a los usuarios y mueve lo que hubiera en la carpeta antigua C:\Pantallas\videos.
+  try {
+    New-Item -ItemType Directory -Force -Path $CarpetaVideos | Out-Null
+    foreach ($n in 1..4) { New-Item -ItemType Directory -Force -Path (Join-Path $CarpetaVideos ("tv" + $n)) | Out-Null }
+    & icacls.exe $CarpetaVideos /grant "*S-1-5-32-545:(OI)(CI)M" /C 2>&1 | Out-Null
+    $viejo = "C:\Pantallas\videos"; $movidos = 0
+    if ((Test-Path -LiteralPath $viejo) -and ($viejo -ne $CarpetaVideos)) {
+      foreach ($f in @(Get-ChildItem -LiteralPath $viejo -File -Recurse -ErrorAction SilentlyContinue)) {
+        $rel = $f.FullName.Substring($viejo.Length).TrimStart("\")
+        $dest = Join-Path $CarpetaVideos $rel
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dest) | Out-Null
+        if (-not (Test-Path -LiteralPath $dest)) { Move-Item -LiteralPath $f.FullName -Destination $dest -Force; $movidos++ }
+      }
+    }
+    return ("carpeta de videos lista en el Escritorio: " + $CarpetaVideos + " (movidos de la carpeta antigua: " + $movidos + ")")
+  } catch { return ("carpeta de videos: " + $_.Exception.Message) }
+}

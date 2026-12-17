@@ -108,7 +108,7 @@ $DnsPublicoLista        = @("1.1.1.1", "8.8.8.8")
 # En este kit "0 abrir caja y pantalla.ps1" es el REPRODUCTOR de videos (el nombre se conserva porque el latido, las ordenes y el actualizador lo buscan asi).
 # La caja nunca "se cierra": no hay facturador aqui, por eso los avisos de caja cerrada quedan apagados (CajaCerradaAvisaDesde = Hasta = 0).
 $ModoPantallas              = $true
-$CarpetaVideos              = "C:\Pantallas\videos"   # subcarpetas tv1..tv4 (un video distinto por televisor) o videos sueltos aqui (los mismos en todos). Los videos viven en el disco: siguen sin internet.
+$CarpetaVideos              = "C:\Users\Public\Desktop\Videos TV"   # subcarpetas tv1..tv4 (un video distinto por televisor) o videos sueltos aqui (los mismos en todos). Los videos viven en el disco: siguen sin internet.
 $SegundosVigilarReproductor = 10                      # cada cuanto se revisa que cada televisor siga reproduciendo
 $PantallasSinAudio          = $true                   # $true = sin sonido (menu en un local); $false = con sonido
 $MaxPantallas               = 4
