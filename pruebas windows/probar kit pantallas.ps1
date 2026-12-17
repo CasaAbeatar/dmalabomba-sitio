@@ -90,6 +90,7 @@ $sup = Start-Process -FilePath "powershell.exe" -ArgumentList @("-NoProfile", "-
 $pj = Join-Path $dat "pantallas.json"
 $ok = Esperar { (Test-Path -LiteralPath $pj) -and ((Json $pj).tvs | Where-Object { $_.tv -eq 1 -and $_.corre }) } 60
 Prueba "el reproductor deja pantallas.json con la TV1 reproduciendo" $ok
+if (-not $ok) { try { Log ("reproductor.txt:`r`n" + [IO.File]::ReadAllText("$dat\reproductor.txt")) } catch { Log "sin reproductor.txt" } }
 $j = $null; try { $j = Json $pj } catch { $null = 1 }
 if ($j) {
   $tv1 = @($j.tvs | Where-Object { $_.tv -eq 1 })[0]

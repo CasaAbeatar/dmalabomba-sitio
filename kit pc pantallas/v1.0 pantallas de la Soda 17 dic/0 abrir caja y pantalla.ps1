@@ -21,6 +21,7 @@ function Anotar($t) {
     Add-Content -LiteralPath $log -Value ("{0:yyyy-MM-dd HH:mm:ss}  {1}" -f (Get-Date), $t)
   } catch { Write-Verbose "no se pudo escribir el registro" }
 }
+Add-Type -AssemblyName System.Windows.Forms
 if (-not $Prueba) {
   $c = Crear-Mutex "Local\ReproductorLB"
   if (-not $c.Tengo) { exit }
