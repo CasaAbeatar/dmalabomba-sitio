@@ -62,10 +62,43 @@ function Pan-Argumentos-Vlc($lista, $indicePantalla, $sinAudio) {
   # Una copia de VLC por televisor: pantalla completa en su monitor, en bucle, sin menus, sin rotulos, sin cursor.
   $a = @("--no-one-instance", "--no-playlist-enqueue", "--loop", "--no-video-title-show", "--no-osd", "--fullscreen",
     ("--qt-fullscreen-screennumber=" + $indicePantalla), "--no-qt-fs-controller", "--no-qt-error-dialogs", "--no-qt-privacy-ask",
-    "--no-qt-system-tray", "--no-snapshot-preview", "--mouse-hide-timeout=500", "--no-stats", "--no-metadata-network-access")
+    "--no-qt-system-tray", "--no-snapshot-preview", "--mouse-hide-timeout=500", "--no-stats", "--no-metadata-network-access",
+    "--no-qt-updates-notif")   # "kit sin cuadros" (18 dic 2026, cambio 7): sin el aviso de "hay una version nueva de VLC"
   if ($sinAudio) { $a += "--no-audio" }
   $a += ('"' + $lista + '"')
   return $a
+}
+function Pan-Escribir-Vlcrc {
+  # "kit sin cuadros" (cambio 7): preferencias de VLC para la cuenta que lo lanza (sesion actual), ademas de las banderas de linea de comandos.
+  # Evita que el primer arranque pregunte por privacidad/red y que VLC busque actualizaciones de si mismo. Idempotente: se puede reescribir sin dano.
+  # Devuelve $true si quedo escrito, $false si no se pudo (nunca lanza: una preferencia de VLC no debe tumbar la instalacion).
+  try {
+    $carpeta = Join-Path $env:APPDATA "vlc"
+    New-Item -ItemType Directory -Force -Path $carpeta | Out-Null
+    $ruta = Join-Path $carpeta "vlcrc"
+    $claves = [ordered]@{
+      "qt-updates-notif" = "0"
+      "qt-privacy-ask" = "0"
+      "metadata-network-access" = "0"
+      "qt-system-tray" = "0"
+      "qt-error-dialogs" = "0"
+    }
+    $lineas = New-Object System.Collections.Generic.List[string]
+    $vistas = @{}
+    if (Test-Path -LiteralPath $ruta) {
+      foreach ($l in @(Get-Content -LiteralPath $ruta -Encoding UTF8 -ErrorAction SilentlyContinue)) {
+        $t = [string]$l
+        $m = [regex]::Match($t, '^([A-Za-z0-9_-]+)=')
+        if ($m.Success -and $claves.Contains($m.Groups[1].Value)) { continue }   # se reemplaza mas abajo con el valor correcto
+        $lineas.Add($t)
+      }
+    } else {
+      $lineas.Add("[core]")
+    }
+    foreach ($k in $claves.Keys) { $lineas.Add($k + "=" + $claves[$k]) }
+    [IO.File]::WriteAllLines($ruta, $lineas.ToArray(), (New-Object Text.UTF8Encoding($false)))
+    return $true
+  } catch { Write-Verbose ("Pan-Escribir-Vlcrc: " + $_.Exception.Message); return $false }
 }
 
 function Pan-Detener-Vlc($soloNuestros = $true) {

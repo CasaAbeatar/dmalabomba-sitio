@@ -20,6 +20,16 @@ foreach ($marca in @("Google\Chrome", "Microsoft\Edge")) {
   foreach ($d in @(@("TranslateEnabled", 0), @("DefaultBrowserSettingEnabled", 0), @("BackgroundModeEnabled", 0), @("MetricsReportingEnabled", 0))) {
     New-ItemProperty -Path $base -Name $d[0] -Value $d[1] -PropertyType DWord -Force | Out-Null
   }
+  # "kit sin cuadros" (18 dic 2026, cambio 6): sin aviso de "restaurar paginas" ni de inicio de sesion del navegador. No baja ninguna proteccion de Windows,
+  # solo preferencias de Chrome/Edge. El facturador usa perfil propio (--user-data-dir) y no depende de sincronizacion ni de guardar contrasenas.
+  foreach ($d in @(@("RestoreOnStartup", 5), @("BrowserSignin", 0), @("SyncDisabled", 1), @("PromotionalTabsEnabled", 0), @("ShowRecommendationsEnabled", 0), @("PasswordManagerEnabled", 0), @("AutofillAddressEnabled", 0), @("AutofillCreditCardEnabled", 0))) {
+    New-ItemProperty -Path $base -Name $d[0] -Value $d[1] -PropertyType DWord -Force | Out-Null
+  }
+  if ($marca -eq "Microsoft\Edge") {
+    foreach ($d in @(@("HideFirstRunExperience", 1), @("StartupBoostEnabled", 0))) {
+      New-ItemProperty -Path $base -Name $d[0] -Value $d[1] -PropertyType DWord -Force | Out-Null
+    }
+  }
 }
 Write-Host ("Permisos concedidos a " + (@($Sitios) -join " y ") + ": manejo de ventanas, ventanas emergentes y pantalla completa sin gesto.")
 Write-Host "Cierre Chrome por completo y abra chrome://policy: debe listar las tres directivas con 'Estado: OK'."

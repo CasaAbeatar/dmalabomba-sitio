@@ -21,10 +21,26 @@ if (-not $esHome) {
   New-Item -Path $au -Force | Out-Null
   Set-ItemProperty $au -Name AUOptions -Value 4 -Type DWord               # descargar e instalar en horario programado
   Set-ItemProperty $au -Name ScheduledInstallTime -Value 3 -Type DWord    # 3 a. m.
+  # "kit sin cuadros" (18 dic 2026, cambio 8): la caja/pantallas tiene sesion abierta siempre (autologon); sin esto Windows puede pedir "Reiniciar ahora"
+  # en vez de reiniciar solo. NO se oculta ni se desactiva Windows Update: solo se evita el aviso de reinicio con sesion abierta.
+  Set-ItemProperty $au -Name NoAutoRebootWithLoggedOnUsers -Value 1 -Type DWord
   Write-Host "Edicion: $edicion. Directivas de Windows Update aplicadas, horas activas de $HorarioDesde a $HorarioHasta."
 } else {
   Write-Host "Edicion: $edicion (Home). Solo se fijaron las horas activas de $HorarioDesde a $HorarioHasta."
   Write-Host "Home ignora las directivas de instalacion programada. Revise Configuracion > Windows Update > Opciones avanzadas > Horas activas: deben decir $HorarioDesde y $HorarioHasta."
   Write-Host "Si Windows pide reiniciar, lo hara fuera de esas horas; con el inicio de sesion automatico la caja vuelve sola."
 }
+# "kit sin cuadros" (cambio 8): notificaciones por maquina y de contenido sugerido apagadas (no afecta Windows Update, Defender, SmartScreen ni el cortafuegos).
+try {
+  $nc = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Explorer"
+  New-Item -Path $nc -Force | Out-Null
+  Set-ItemProperty $nc -Name DisableNotificationCenter -Value 1 -Type DWord
+} catch { Write-Verbose "DisableNotificationCenter" }
+try {
+  $cdm = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent"
+  New-Item -Path $cdm -Force | Out-Null
+  Set-ItemProperty $cdm -Name DisableWindowsConsumerFeatures -Value 1 -Type DWord
+  Set-ItemProperty $cdm -Name DisableSoftLanding -Value 1 -Type DWord
+  Set-ItemProperty $cdm -Name DisableThirdPartySuggestions -Value 1 -Type DWord
+} catch { Write-Verbose "CloudContent" }
 Pausa

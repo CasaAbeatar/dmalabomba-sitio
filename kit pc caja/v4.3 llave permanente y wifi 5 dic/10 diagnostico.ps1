@@ -103,6 +103,16 @@ $n = @(Get-ChildItem -LiteralPath $CarpetaPublicidad -File -Recurse -Depth 4 -Er
 $sal.Add("Fotos y videos encontrados (con subcarpetas): $n")
 $sal.Add("--- Registro del kit (ultimas 15 lineas) ---")
 if (Test-Path "$Datos\registro.txt") { Get-Content "$Datos\registro.txt" -Tail 15 | ForEach-Object { $sal.Add($_) } }
+$sal.Add("--- Cuadros a la vista (ventanas de nivel superior con titulo, en esta sesion) ---")
+try {
+  $propios = @("chrome", "powershell", "conhost", "explorer", "ShellExperienceHost")
+  $vis = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle })
+  if ($vis.Count -eq 0) { $sal.Add("  ninguna") }
+  foreach ($v in $vis) {
+    $marca = $(if ($propios -notcontains $v.ProcessName) { "  <-- revisar: no es un programa esperado del kit" } else { "" })
+    $sal.Add("  " + $v.ProcessName + " (pid " + $v.Id + "): " + $v.MainWindowTitle + $marca)
+  }
+} catch { $sal.Add("  no se pudieron enumerar las ventanas") }
 try { $sal | Set-Content -Encoding UTF8 "$Datos\diagnostico.txt" -ErrorAction Stop } catch { $sal | Set-Content -Encoding UTF8 (Join-Path $env:TEMP "kit-v3 diagnostico.txt"); Write-Host "No se pudo escribir en $Datos; el diagnostico quedo en $env:TEMP" }
 $sal | ForEach-Object { Write-Host $_ }
 Write-Host ""

@@ -15,7 +15,9 @@ $ErrorActionPreference = "Continue"
 . "$PSScriptRoot\funciones v3.ps1"
 . "$PSScriptRoot\funciones pantallas.ps1"
 if ($Raiz) { $Carpeta = $Raiz; $Datos = Join-Path $Raiz "datos" }
-if (-not $Prueba) { Pedir-Admin $MyInvocation.MyCommand.Path }
+# "kit sin cuadros" (18 dic 2026, cambio 2): este paso corre por OTA como SYSTEM (ya es administrador) o por "INSTALAR TODO.bat" (que ya pidio UAC antes).
+# Nunca debe volver a pedir UAC aqui: si llegara sin privilegios de administrador (no deberia pasar), se anota y se sigue sin tocar Windows en vez de abrir un cuadro.
+if (-not $Prueba -and -not (Es-Admin)) { Write-Host "AVISO: este paso necesita administrador y no lo tiene; no se piden permisos aqui (ver 'kit sin cuadros')." }
 New-Item -ItemType Directory -Force -Path $Datos | Out-Null
 function Anotar($t) { Write-Host $t; try { Add-Content -LiteralPath (Join-Path $Datos "registro.txt") -Value ("{0:yyyy-MM-dd HH:mm:ss}  [ajustes] {1}" -f (Get-Date), $t) -ErrorAction Stop } catch { $null = 1 } }
 $marca = Join-Path $Datos "ajustes-version.json"

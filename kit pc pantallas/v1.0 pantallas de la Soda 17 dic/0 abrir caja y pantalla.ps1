@@ -13,6 +13,7 @@ $ErrorActionPreference = "Continue"
 if ($Raiz) { $CarpetaVideos = Join-Path $Raiz "videos"; $Datos = Join-Path $Raiz "datos" }
 if ($Segundos -gt 0) { $SegundosVigilarReproductor = $Segundos }
 New-Item -ItemType Directory -Force -Path $Datos | Out-Null
+try { [void](Pan-Escribir-Vlcrc) } catch { Write-Verbose "Pan-Escribir-Vlcrc" }   # "kit sin cuadros": aqui SI es la cuenta real que lanza VLC (no SYSTEM ni la del instalador)
 $script:ArchivoEventos = Join-Path $Datos "eventos pendientes.jsonl"
 $log = Join-Path $Datos "reproductor.txt"
 function Anotar($t) {

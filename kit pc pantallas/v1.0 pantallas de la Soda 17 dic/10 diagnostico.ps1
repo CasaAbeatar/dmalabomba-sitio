@@ -43,6 +43,17 @@ L ""
 L "--- Procesos del kit ---"
 foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match '0 abrir caja|11 latido|15 ordenes|20 actualizador|31 red' })) { L ("  pid " + $p.ProcessId + ": " + (([string]$p.CommandLine -replace '\s+', ' ')).Substring(0, [Math]::Min(150, ([string]$p.CommandLine).Length))) }
 L ""
+L ""
+L "--- Cuadros a la vista (ventanas de nivel superior con titulo, en esta sesion) ---"
+try {
+  $propias = @("vlc", "chrome", "powershell", "conhost", "explorer", "ShellExperienceHost")
+  $vis = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle })
+  if ($vis.Count -eq 0) { L "  ninguna" }
+  foreach ($v in $vis) {
+    $marca = $(if ($propias -notcontains $v.ProcessName) { "  <-- revisar: no es un programa esperado del kit" } else { "" })
+    L ("  " + $v.ProcessName + " (pid " + $v.Id + "): " + $v.MainWindowTitle + $marca)
+  }
+} catch { L "  no se pudieron enumerar las ventanas" }
 Cola "reproductor.txt" 8
 Cola "red.txt" 8
 Cola "latido.txt" 4

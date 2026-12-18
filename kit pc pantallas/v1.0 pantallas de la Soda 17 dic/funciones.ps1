@@ -72,20 +72,35 @@ public static class W32 {
 [void][W32]::SetProcessDPIAware()   # coordenadas en pixeles reales
 $script:IntentosF11 = @{}           # cuantas veces se pulso F11 en cada ventana (maximo 2: nunca se deja una ventana saltando entre modos)
 
+function Sesion-Interactiva {
+  # Cambio "kit sin cuadros" (18 dic 2026): ninguna ventana ni UAC debe aparecer en una ruta de orden u OTA (cuenta SYSTEM, sin escritorio de usuario).
+  # Devuelve $false si corre como SYSTEM o sin escritorio interactivo (sesion 0, tarea programada sin "Ejecutar solo si el usuario inicio sesion", host no interactivo).
+  try {
+    $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+    if ($id -and $id.User -and ($id.User.Value -eq "S-1-5-18")) { return $false }   # SYSTEM
+  } catch { Write-Verbose "no se pudo leer la identidad" }
+  if (-not [Environment]::UserInteractive) { return $false }
+  return $true
+}
 function Pausa {
   # Los scripts se pueden correr con -Silencioso (lo hace INSTALAR TODO) para que no se detengan a esperar una tecla.
-  if (-not $Silencioso) { [void](Read-Host "Presione Entrar para cerrar") }
+  # Blindaje "kit sin cuadros": sin sesion interactiva (SYSTEM, orden, OTA) nunca se espera una tecla; solo se anota.
+  if ($Silencioso) { return }
+  if (-not (Sesion-Interactiva)) { Write-Verbose "Pausa omitida: sin sesion interactiva (SYSTEM u OTA)"; return }
+  [void](Read-Host "Presione Entrar para cerrar")
 }
 function Es-Admin {
   $p = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
   return $p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 function Pedir-Admin($ruta) {
-  if (-not (Es-Admin)) {
-    $extra = ""; if ($Silencioso) { $extra = " -Silencioso" }
-    Start-Process powershell.exe -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$ruta`"$extra"
-    exit
-  }
+  if (Es-Admin) { return }
+  # Blindaje "kit sin cuadros": sin sesion interactiva no se puede mostrar el UAC (y no hace falta: SYSTEM ya es administrador).
+  # Si de verdad falta un administrador en una ruta de orden/OTA, se anota el problema y se sigue sin cuadro en vez de colgarse pidiendo RunAs.
+  if (-not (Sesion-Interactiva)) { Write-Verbose "Pedir-Admin omitido: sin sesion interactiva, no se puede mostrar UAC"; return }
+  $extra = ""; if ($Silencioso) { $extra = " -Silencioso" }
+  Start-Process powershell.exe -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$ruta`"$extra"
+  exit
 }
 function Extender-Pantallas {
   # SDC_TOPOLOGY_EXTEND (0x4) + SDC_APPLY (0x80). Funciona igual en Windows 10 y 11. Despues se fijan los roles (principal, posicion, resolucion).

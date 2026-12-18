@@ -1,0 +1,13 @@
+{
+  "_comentario": "kit sin cuadros (18 dic 2026). Lista CERRADA de programas que una orden firmada puede abrir, cerrar o reiniciar por NOMBRE (nunca por ruta ni argumentos). Este archivo viaja dentro del paquete OTA firmado; la cuenta de la caja no lo puede escribir. Un nombre que no este aqui se rechaza aunque la firma de la orden sea valida.",
+  "facturador": {
+    "sesion": true,
+    "cerrar_navegador": true,
+    "reiniciar_script": "0 abrir caja y pantalla.ps1"
+  },
+  "latido": {
+    "sesion": false,
+    "proceso_match": "11 latido.ps1",
+    "tarea": "La Bomba Kit - Relanzar"
+  }
+}

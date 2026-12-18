@@ -5,7 +5,33 @@
 #   firma = ECDSA P-256 / SHA-256, formato P1363 (r||s, 64 bytes), en base64 (88 caracteres, 86 + "==")
 #   llave publica = blob BCRYPT "ECS1" de 72 bytes en base64 (96 caracteres), una por linea "kid:base64" en "orden clave publica.txt"
 
-$script:OrdAcciones = @("reparar", "reiniciar_caja", "diagnostico", "actualizar_kit", "revocar_equipo", "reiniciar_windows", "ejecutar", "latido_ya", "captura")
+$script:OrdAcciones = @("reparar", "reiniciar_caja", "diagnostico", "actualizar_kit", "revocar_equipo", "reiniciar_windows", "ejecutar", "latido_ya", "captura", "abrir_programa", "cerrar_programa", "reiniciar_programa", "leer_registro")
+
+# ---------------- "kit sin cuadros" (18 dic 2026): programas y registros con lista cerrada, para no depender de "ejecutar" ni de abrir la PC a mano ----------------
+# "programas permitidos.json" viaja DENTRO del paquete OTA (firmado por el manifiesto RSA, igual que el resto del kit); la cuenta de la caja no lo puede escribir.
+# La orden solo trae el NOMBRE (clave del json). Nunca trae ruta ni argumentos: lo que no este en el archivo se rechaza aunque la firma de la orden sea buena.
+function Ord-Programas-Permitidos($raiz) {
+  $f = Join-Path $raiz "programas permitidos.json"
+  if (-not (Test-Path -LiteralPath $f)) { return $null }
+  try { return ((Ord-Texto-Archivo $f) | ConvertFrom-Json) } catch { return $null }
+}
+function Ord-Programa-Valido($nombre, $raiz) {
+  # "_comentario" (y cualquier clave que empiece por "_") es documentacion del archivo, nunca un programa valido.
+  if ([string]$nombre -cnotmatch '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$') { return $false }
+  $cat = Ord-Programas-Permitidos $raiz
+  if (-not $cat) { return $false }
+  return [bool]($cat.PSObject.Properties.Name -ccontains [string]$nombre)
+}
+function Ord-Entrada-Programa($nombre, $raiz) {
+  # Devuelve la entrada del catalogo (o $null). Solo lo usan las acciones ya validadas por Ord-Programa-Valido.
+  $cat = Ord-Programas-Permitidos $raiz
+  if (-not $cat) { return $null }
+  $p = @($cat.PSObject.Properties | Where-Object { $_.Name -ceq [string]$nombre })
+  if ($p.Count -eq 0) { return $null }
+  return $p[0].Value
+}
+# Lista cerrada de archivos que "leer_registro" puede mostrar. Nunca equipo.json ni nada con token o llave privada.
+$script:OrdArchivosRegistro = @("ordenes.log", "registro.txt", "actualizador.log", "latido.txt", "arranque.txt", "red.json", "pantallas.json", "instalacion.txt")
 
 function Ord-Epoch {
   return [int64][Math]::Floor(([DateTime]::UtcNow - (New-Object DateTime 1970, 1, 1, 0, 0, 0, ([DateTimeKind]::Utc))).TotalSeconds)
@@ -102,6 +128,13 @@ function Ord-Parametros-Validos($o) {
     if ($null -eq $o.parametros -or [string]$o.parametros.sha256 -cnotmatch '^[0-9a-f]{64}$') { return "ejecutar exige sha256 en minusculas" }
     if ($props.Count -gt 2 -or ($props.Count -eq 2 -and $null -eq $o.parametros.tmax)) { return "ejecutar solo admite sha256 y tmax" }
     if ($null -ne $o.parametros.tmax) { if ([string]$o.parametros.tmax -cnotmatch '^[1-9][0-9]{0,2}$' -or [int]$o.parametros.tmax -lt 5 -or [int]$o.parametros.tmax -gt 900) { return "tmax fuera de 5 a 900 s" } }
+  } elseif ($acc -cin @("abrir_programa", "cerrar_programa", "reiniciar_programa")) {
+    if ($props.Count -ne 1 -or $null -eq $o.parametros.programa) { return $acc + " exige un solo parametro: programa" }
+    if (-not (Ord-Programa-Valido ([string]$o.parametros.programa) $script:OrdRaizProgramas)) { return "programa fuera de la lista cerrada (programas permitidos.json)" }
+  } elseif ($acc -ceq "leer_registro") {
+    if ($props.Count -lt 1 -or $props.Count -gt 2 -or $null -eq $o.parametros.archivo) { return "leer_registro exige archivo y, opcional, lineas" }
+    if ($script:OrdArchivosRegistro -cnotcontains [string]$o.parametros.archivo) { return "archivo fuera de la lista cerrada" }
+    if ($null -ne $o.parametros.lineas) { if ([string]$o.parametros.lineas -cnotmatch '^[1-9][0-9]{0,2}$' -or [int]$o.parametros.lineas -gt 400) { return "lineas fuera de 1 a 400" } }
   } elseif ($props.Count -gt 0) { return "la accion no admite parametros" }
   return $null
 }

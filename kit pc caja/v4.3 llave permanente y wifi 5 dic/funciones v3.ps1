@@ -13,13 +13,14 @@ function Cerrar-Ventana($h) { [void][W32b]::PostMessage($h, 0x0010, [IntPtr]::Ze
 
 function Pedir-Admin($ruta) {
   # Igual que la de funciones.ps1, pero conserva -Estacion al pedir permiso de administrador.
-  if (-not (Es-Admin)) {
-    $extra = ""
-    if ($Silencioso) { $extra += " -Silencioso" }
-    if ($Estacion) { $extra += " -Estacion `"$Estacion`"" }
-    Start-Process powershell.exe -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$ruta`"$extra"
-    exit
-  }
+  if (Es-Admin) { return }
+  # Blindaje "kit sin cuadros": sin sesion interactiva no se muestra el UAC (SYSTEM ya es administrador; una orden/OTA nunca debe llegar aqui sin serlo).
+  if (-not (Sesion-Interactiva)) { Write-Verbose "Pedir-Admin omitido: sin sesion interactiva, no se puede mostrar UAC"; return }
+  $extra = ""
+  if ($Silencioso) { $extra += " -Silencioso" }
+  if ($Estacion) { $extra += " -Estacion `"$Estacion`"" }
+  Start-Process powershell.exe -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$ruta`"$extra"
+  exit
 }
 
 # ===== Resumen que se muestra al final de la instalacion =====
@@ -33,6 +34,8 @@ function Falta($t) { $script:RFalta.Add([string]$t) }
 # ===== Ventanas de pregunta (grandes, para pantalla tactil, con botones que dicen lo que hacen) =====
 function Dialogo($titulo, $texto, $botones, [switch]$Campo, $segundos = 0, $tam = 13) {
   # Devuelve @{ Boton = <texto del boton tocado>; Texto = <lo escrito en el campo> }; $null si no se pudo mostrar la ventana.
+  # Blindaje "kit sin cuadros": sin sesion interactiva (SYSTEM, orden, OTA) la ventana NUNCA se crea (colgaria el proceso hasta el tope de tiempo); solo se anota y se sigue.
+  if (-not (Sesion-Interactiva)) { Write-Verbose ("Dialogo omitido (sin sesion interactiva): " + [string]$texto); return $null }
   $script:DlgResp = $null; $script:DlgTexto = ""; $script:DlgTb = $null; $script:DlgForm = $null
   try {
     $f = New-Object System.Windows.Forms.Form
@@ -241,7 +244,7 @@ function Asegurar-Identidad($modo, $declarada) {
 $script:ArchivosKit = @("config.ps1", "funciones.ps1", "funciones v3.ps1", "0 abrir caja y pantalla.ps1", "1 crear accesos y arranque automatico.ps1", "2 energia y pantalla.ps1",
   "3 inicio de sesion automatico.ps1", "4 actualizaciones de Windows.ps1", "5 pantallas y permiso de ventanas.ps1", "6 reparar.ps1", "7 salir.ps1",
   "8 olvidar sesion del navegador.ps1", "9 tacto de la pantalla de caja.ps1", "10 diagnostico.ps1", "11 latido.ps1", "12 fijar pantallas.ps1",
-  "13 identidad del equipo.ps1", "14 control remoto.ps1", "15 aviso pendiente.ps1", "16 bloquear instalaciones.ps1", "17 ficha del equipo.ps1", "18 enviar ficha.ps1", "19 navegacion.ps1", "funciones contingencia.ps1", "funciones dns.ps1", "26 dns publico.ps1", "servidor publicidad.ps1", "28 actualizar kit.ps1", "funciones impresion.ps1", "22 impresora y caja de dinero.ps1", "23 avisos de administrador.ps1", "24 iconos del negocio.ps1", "25 ajustes de version.ps1", "cargas indice.txt", "carga 01 aonposdrv6.dll.txt", "carga 02 aonposdrv6ui.dll.txt", "carga 03 aonposdrv6.dat.txt", "carga 04 facturador-soda.ico.txt", "carga 05 facturador-pollos.ico.txt", "carga 06 reparar.ico.txt", "carga 07 control-remoto.ico.txt", "carga 08 actualizar-kit.ico.txt", "29 wifi usb.ps1", "funciones ordenes.ps1", "27 asegurar ordenes.ps1", "15 ordenes.ps1", "15b ordenes sesion.ps1", "orden clave publica.txt", "20 actualizador.ps1", "21 relanzar.ps1", "ota llave publica.ps1", "ota serie.ps1",
+  "13 identidad del equipo.ps1", "14 control remoto.ps1", "15 aviso pendiente.ps1", "16 bloquear instalaciones.ps1", "17 ficha del equipo.ps1", "18 enviar ficha.ps1", "19 navegacion.ps1", "funciones contingencia.ps1", "funciones dns.ps1", "26 dns publico.ps1", "servidor publicidad.ps1", "28 actualizar kit.ps1", "funciones impresion.ps1", "22 impresora y caja de dinero.ps1", "23 avisos de administrador.ps1", "24 iconos del negocio.ps1", "25 ajustes de version.ps1", "cargas indice.txt", "carga 01 aonposdrv6.dll.txt", "carga 02 aonposdrv6ui.dll.txt", "carga 03 aonposdrv6.dat.txt", "carga 04 facturador-soda.ico.txt", "carga 05 facturador-pollos.ico.txt", "carga 06 reparar.ico.txt", "carga 07 control-remoto.ico.txt", "carga 08 actualizar-kit.ico.txt", "29 wifi usb.ps1", "funciones ordenes.ps1", "27 asegurar ordenes.ps1", "15 ordenes.ps1", "15b ordenes sesion.ps1", "orden clave publica.txt", "20 actualizador.ps1", "21 relanzar.ps1", "ota llave publica.ps1", "ota serie.ps1", "programas permitidos.json",
   "instalar todo.ps1", "INSTALAR TODO.bat", "ENLAZAR EQUIPO.bat", "REPARAR.bat")
 function Verificar-Paquete {
   # Devuelve la lista de archivos que FALTAN en la carpeta desde la que se instala (por ejemplo si solo se copiaron algunos).

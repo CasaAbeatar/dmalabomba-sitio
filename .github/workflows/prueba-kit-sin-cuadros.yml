@@ -1,0 +1,21 @@
+name: Prueba del plan "kit sin cuadros" (caja y pantallas) en Windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [kit-sin-cuadros-build]
+    paths: ['kit pc caja/v4.3*/**', 'kit pc pantallas/v1.0*/**', 'pruebas windows/probar kit sin cuadros.ps1', '.github/workflows/prueba-kit-sin-cuadros.yml']
+jobs:
+  sin-cuadros:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sin cuadros - sintaxis, acciones nuevas del canal de ordenes, Dialogo/Pausa bajo SYSTEM real, politicas Chrome/Edge, VLC, Windows Update, Unblock-File (Windows PowerShell 5.1, administrador)
+        shell: powershell
+        working-directory: pruebas windows
+        run: ./"probar kit sin cuadros.ps1"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resultados-kit-sin-cuadros
+          path: pruebas windows/resultados

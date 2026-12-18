@@ -13,14 +13,15 @@ function Cerrar-Ventana($h) { [void][W32b]::PostMessage($h, 0x0010, [IntPtr]::Ze
 
 function Pedir-Admin($ruta) {
   # Igual que la de funciones.ps1, pero conserva -Estacion al pedir permiso de administrador.
-  if (-not (Es-Admin)) {
-    $extra = ""
-    if ($Silencioso) { $extra += " -Silencioso" }
-    if ($Estacion) { $extra += " -Estacion `"$Estacion`"" }
-    if ($Codigo) { $extra += " -Codigo `"$Codigo`"" }
-    Start-Process powershell.exe -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$ruta`"$extra"
-    exit
-  }
+  if (Es-Admin) { return }
+  # Blindaje "kit sin cuadros": sin sesion interactiva no se muestra el UAC (SYSTEM ya es administrador; una orden/OTA nunca debe llegar aqui sin serlo).
+  if (-not (Sesion-Interactiva)) { Write-Verbose "Pedir-Admin omitido: sin sesion interactiva, no se puede mostrar UAC"; return }
+  $extra = ""
+  if ($Silencioso) { $extra += " -Silencioso" }
+  if ($Estacion) { $extra += " -Estacion `"$Estacion`"" }
+  if ($Codigo) { $extra += " -Codigo `"$Codigo`"" }
+  Start-Process powershell.exe -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$ruta`"$extra"
+  exit
 }
 
 # ===== Resumen que se muestra al final de la instalacion =====
@@ -34,6 +35,8 @@ function Falta($t) { $script:RFalta.Add([string]$t) }
 # ===== Ventanas de pregunta (grandes, para pantalla tactil, con botones que dicen lo que hacen) =====
 function Dialogo($titulo, $texto, $botones, [switch]$Campo, $segundos = 0, $tam = 13) {
   # Devuelve @{ Boton = <texto del boton tocado>; Texto = <lo escrito en el campo> }; $null si no se pudo mostrar la ventana.
+  # Blindaje "kit sin cuadros": sin sesion interactiva (SYSTEM, orden, OTA) la ventana NUNCA se crea (colgaria el proceso hasta el tope de tiempo); solo se anota y se sigue.
+  if (-not (Sesion-Interactiva)) { Write-Verbose ("Dialogo omitido (sin sesion interactiva): " + [string]$texto); return $null }
   $script:DlgResp = $null; $script:DlgTexto = ""; $script:DlgTb = $null; $script:DlgForm = $null
   try {
     $f = New-Object System.Windows.Forms.Form
@@ -245,7 +248,7 @@ $script:ArchivosKit = @("config.ps1", "funciones.ps1", "funciones v3.ps1", "func
   "0 abrir caja y pantalla.ps1", "1 crear accesos y arranque automatico.ps1", "2 energia y pantalla.ps1", "3 inicio de sesion automatico.ps1", "4 actualizaciones de Windows.ps1",
   "6 reparar.ps1", "7 salir.ps1", "10 diagnostico.ps1", "11 latido.ps1", "13 identidad del equipo.ps1", "15 ordenes.ps1", "15b ordenes sesion.ps1", "17 ficha del equipo.ps1",
   "18 enviar ficha.ps1", "20 actualizador.ps1", "21 relanzar.ps1", "25 ajustes de version.ps1", "26 dns publico.ps1", "27 asegurar ordenes.ps1", "28 actualizar kit.ps1",
-  "29 wifi usb.ps1", "31 red.ps1", "orden clave publica.txt", "ota llave publica.ps1", "ota serie.ps1",
+  "29 wifi usb.ps1", "31 red.ps1", "orden clave publica.txt", "ota llave publica.ps1", "ota serie.ps1", "programas permitidos.json",
   "instalar todo.ps1", "INSTALAR TODO.bat", "ENLAZAR EQUIPO.bat", "REPARAR.bat")
 function Verificar-Paquete {
   # Devuelve la lista de archivos que FALTAN en la carpeta desde la que se instala (por ejemplo si solo se copiaron algunos).

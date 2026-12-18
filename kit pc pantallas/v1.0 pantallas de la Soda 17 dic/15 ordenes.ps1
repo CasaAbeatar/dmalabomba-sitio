@@ -34,6 +34,7 @@ trap { Ord-Log ("ERROR " + $_.Exception.GetType().Name + ": " + $_.Exception.Mes
 . "$Kit\config.ps1"
 . "$Kit\funciones ordenes.ps1"
 $Ord = Join-Path $Kit "ordenes"; $Dat = $Datos; $Url = $SupabaseUrl; $Clave = Join-Path $Kit "orden clave publica.txt"; $ArchIdent = $ArchivoIdentidad
+$script:OrdRaizProgramas = $Kit   # "kit sin cuadros": programas permitidos.json viaja junto al resto del kit (mismo paquete OTA firmado)
 if ($Prueba) {
   if ($CarpetaOrdenes) { $Ord = $CarpetaOrdenes }
   if ($CarpetaDatos) { $Dat = $CarpetaDatos }
@@ -107,12 +108,12 @@ function Ord-Reintentar-Pendientes($id) {
 function Ord-Hora-CR { try { return [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTime]::UtcNow, "Central America Standard Time") } catch { return (Get-Date) } }
 function Ord-Tarea-Existe($nombre) { try { return [bool](Get-ScheduledTask -TaskName $nombre -TaskPath "\La Bomba\" -ErrorAction Stop) } catch { return $false } }
 function Ord-Latido-Corre { return [bool](Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like "*11 latido.ps1*" } | Select-Object -First 1) }
-function Ord-En-Sesion($oid, $accion, $espera) {
+function Ord-En-Sesion($oid, $accion, $espera, $programa = "") {
   # Pide a la sesion del usuario (tarea "La Bomba Kit - Orden en sesion", sin privilegios) que haga algo que necesita pantalla o ventanas. Devuelve el resultado o $null si no hay sesion que responda.
   $pedido = Join-Path $Ord "sesion pedido.json"; $res = Join-Path $Dat "orden sesion resultado.json"
   try {
     Remove-Item -LiteralPath $res -Force -ErrorAction SilentlyContinue
-    Ord-Escribir-Atomico $pedido (ConvertTo-Json -InputObject ([ordered]@{ id = $oid; accion = $accion; creado = (Ord-Epoch) }) -Compress)
+    Ord-Escribir-Atomico $pedido (ConvertTo-Json -InputObject ([ordered]@{ id = $oid; accion = $accion; programa = [string]$programa; creado = (Ord-Epoch) }) -Compress)
     if ($Prueba) {
       $ps = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
       [void](Start-Process -FilePath $ps -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", ('"' + (Join-Path $Kit "15b ordenes sesion.ps1") + '"'), "-Prueba", "-CarpetaOrdenes", ('"' + $Ord + '"'), "-CarpetaDatos", ('"' + $Dat + '"')) -WindowStyle Hidden -PassThru)
@@ -169,6 +170,48 @@ function Accion-En-Sesion($o, $accion, $espera, $textoOk) {
   if (-not $r) { return @{ ok = $false; msg = "no respondio la sesion del usuario (tarea Orden en sesion; puede no haber nadie con la sesion abierta)"; fallo = $true } }
   if ($r.ok) { return @{ ok = $true; msg = $(if ($r.msg) { [string]$r.msg } else { $textoOk }); salida = [string]$r.salida; captura = $r.captura } }
   return @{ ok = $false; msg = ("la sesion informo: " + [string]$r.msg); salida = [string]$r.salida; fallo = $true }
+}
+function Accion-Programa($o, $modo) {
+  # "kit sin cuadros": abrir_programa / cerrar_programa / reiniciar_programa, por nombre de una lista cerrada (programas permitidos.json). Sin ruta ni argumentos en la orden.
+  $nombre = [string]$o.parametros.programa
+  $entrada = Ord-Entrada-Programa $nombre $script:OrdRaizProgramas
+  if (-not $entrada) { return @{ ok = $false; msg = "programa no reconocido en el catalogo de esta PC"; fallo = $true } }
+  if ([bool]$entrada.sesion) {
+    $r = Ord-En-Sesion ([string]$o.id) ($modo + "_programa") 120 $nombre
+    if (-not $r) { return @{ ok = $false; msg = "no respondio la sesion del usuario (puede no haber nadie con la sesion abierta)"; fallo = $true } }
+    if ($r.ok) { return @{ ok = $true; msg = [string]$r.msg; salida = [string]$r.salida } }
+    return @{ ok = $false; msg = ("la sesion informo: " + [string]$r.msg); fallo = $true }
+  }
+  # Sin sesion: programa de fondo que corre como SYSTEM (latido, vigilante de red). Nunca abre ventana ni pide nada.
+  $antes = New-Object System.Collections.Generic.List[string]
+  try {
+    if ($modo -cin @("cerrar", "reiniciar") -and $entrada.proceso_match) {
+      $n = 0
+      foreach ($pr in @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { [string]$_.CommandLine -like ("*" + [string]$entrada.proceso_match + "*") })) {
+        try { & taskkill.exe /PID $pr.ProcessId /T /F 2>&1 | Out-Null; $n++ } catch { $null = 1 }
+      }
+      $antes.Add($n.ToString() + " proceso(s) detenido(s)")
+    }
+    if ($modo -cin @("abrir", "reiniciar") -and $entrada.tarea) {
+      Start-ScheduledTask -TaskName ([string]$entrada.tarea) -TaskPath "\La Bomba\" -ErrorAction Stop
+      $antes.Add("tarea '" + [string]$entrada.tarea + "' iniciada")
+    }
+    if ($antes.Count -eq 0) { return @{ ok = $false; msg = "el catalogo no define como " + $modo + " este programa de fondo"; fallo = $true } }
+    return @{ ok = $true; msg = ($nombre + ": " + ($antes -join "; ")) }
+  } catch { return @{ ok = $false; msg = ("error con " + $nombre + ": " + $_.Exception.Message); fallo = $true } }
+}
+function Accion-Leer-Registro($o) {
+  $archivo = [string]$o.parametros.archivo
+  $lineas = 60; if ($o.parametros.lineas) { $lineas = [int]$o.parametros.lineas }
+  $carpeta = $Dat
+  if ($archivo -ceq "ordenes.log") { $carpeta = $Ord }
+  elseif ($archivo -ceq "actualizador.log") { $carpeta = (Join-Path $Kit "ota") }
+  $f = Join-Path $carpeta $archivo
+  if (-not (Test-Path -LiteralPath $f)) { return @{ ok = $false; msg = ("no existe " + $archivo + " en esta PC todavia") } }
+  try {
+    $txt = (Get-Content -LiteralPath $f -Tail $lineas -Encoding UTF8) -join "`r`n"
+    return @{ ok = $true; msg = ($archivo + ": ultimas " + $lineas + " lineas"); salida = (Ord-Recortar $txt 16000) }
+  } catch { return @{ ok = $false; msg = ("no se pudo leer " + $archivo + ": " + $_.Exception.Message); fallo = $true } }
 }
 function Accion-Captura($o) {
   $r = Accion-En-Sesion $o "captura" 90 "captura tomada"
@@ -332,6 +375,10 @@ function Procesar-Ordenes($lista, $id, $ahora) {
         "ejecutar"          { $res = Accion-Ejecutar $o $id }
         "latido_ya"         { $res = Accion-Latido-Ya $o }
         "captura"           { $res = Accion-Captura $o }
+        "abrir_programa"    { $res = Accion-Programa $o "abrir" }
+        "cerrar_programa"   { $res = Accion-Programa $o "cerrar" }
+        "reiniciar_programa" { $res = Accion-Programa $o "reiniciar" }
+        "leer_registro"     { $res = Accion-Leer-Registro $o }
       }
     } catch { $res = @{ ok = $false; msg = ("error: " + $_.Exception.Message); fallo = $true } }
     if (-not $res) { $res = @{ ok = $false; msg = "sin resultado"; fallo = $true } }

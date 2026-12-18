@@ -8,6 +8,7 @@ param([switch]$Prueba, [string]$CarpetaOrdenes = "", [string]$CarpetaDatos = "")
 $ErrorActionPreference = "Continue"
 $Kit = $PSScriptRoot
 . "$Kit\config.ps1"
+. "$Kit\funciones ordenes.ps1"   # "kit sin cuadros": catalogo de programas permitidos (Ord-Entrada-Programa)
 $Ord = Join-Path $Kit "ordenes"; $Dat = $Datos
 if ($Prueba) { if ($CarpetaOrdenes) { $Ord = $CarpetaOrdenes }; if ($CarpetaDatos) { $Dat = $CarpetaDatos } }
 $archPedido = Join-Path $Ord "sesion pedido.json"; $archRes = Join-Path $Dat "orden sesion resultado.json"
@@ -23,9 +24,9 @@ function Responder($id, $ok, $msg, $salida = $null, $captura = $null, $minutos =
 $epoch = [int64][Math]::Floor(([DateTime]::UtcNow - (New-Object DateTime 1970, 1, 1, 0, 0, 0, ([DateTimeKind]::Utc))).TotalSeconds)
 $p = $null
 try { $p = [IO.File]::ReadAllText($archPedido, [Text.Encoding]::UTF8).TrimStart([char]0xFEFF) | ConvertFrom-Json } catch { exit 0 }
-$id = [string]$p.id; $accion = [string]$p.accion
+$id = [string]$p.id; $accion = [string]$p.accion; $programa = [string]$p.programa
 if ($id -cnotmatch '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') { exit 0 }
-if ($accion -cnotin @("diagnostico", "reparar", "reiniciar_caja", "captura", "actividad")) { Responder $id $false "accion no permitida en sesion"; exit 0 }
+if ($accion -cnotin @("diagnostico", "reparar", "reiniciar_caja", "captura", "actividad", "abrir_programa", "cerrar_programa", "reiniciar_programa")) { Responder $id $false "accion no permitida en sesion"; exit 0 }
 if (($epoch - [int64]$p.creado) -gt 180 -or ($epoch - [int64]$p.creado) -lt -60) { Responder $id $false "pedido vencido"; exit 0 }
 $ps = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
 function Correr-Script($archivo, $extra, $segundos) {
@@ -85,6 +86,38 @@ public static class LBIdle {
       $visto = $false
       for ($i = 0; $i -lt 9; $i++) { Start-Sleep -Seconds 5; if (@(Ventanas-Nuestras $Perfil @(Procesos-Navegador $Perfil)).Count -gt 0) { $visto = $true; break } }
       if ($visto) { Responder $id $true "Chrome cerrado y la caja volvio a abrir" } else { Responder $id $false "se cerro Chrome pero no se vio la ventana de la caja en 45 s" }
+    }
+    { $_ -in @("abrir_programa", "cerrar_programa", "reiniciar_programa") } {
+      # "kit sin cuadros": por nombre de una lista cerrada (programas permitidos.json, viaja en el paquete OTA). Nunca cuadros ni UAC: solo procesos y tareas ya instaladas.
+      . "$Kit\funciones.ps1"
+      . "$Kit\funciones v3.ps1"
+      try { . "$Kit\funciones pantallas.ps1" } catch { Write-Verbose "sin funciones pantallas (kit de caja)" }
+      $entrada = Ord-Entrada-Programa $programa $Kit
+      if (-not $entrada) { Responder $id $false "programa no reconocido en el catalogo de esta PC"; break }
+      $hechos = New-Object System.Collections.Generic.List[string]
+      if ($accion -cin @("cerrar_programa", "reiniciar_programa")) {
+        if ($entrada.cerrar_navegador -and (Get-Command Cerrar-Navegador -ErrorAction SilentlyContinue)) {
+          Cerrar-Navegador $Perfil; Start-Sleep -Seconds 2; Arreglar-Cierre $Perfil; $hechos.Add("navegador cerrado")
+        }
+        if ($entrada.cerrar_vlc -and (Get-Command Pan-Detener-Vlc -ErrorAction SilentlyContinue)) {
+          $n = Pan-Detener-Vlc $true; $hechos.Add($n.ToString() + " copia(s) de VLC cerradas")
+        }
+        if ($entrada.proceso_match) {
+          $n2 = 0
+          foreach ($pr in @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { [string]$_.CommandLine -like ("*" + [string]$entrada.proceso_match + "*") })) {
+            try { & taskkill.exe /PID $pr.ProcessId /T /F 2>&1 | Out-Null; $n2++ } catch { $null = 1 }
+          }
+          if ($n2 -gt 0) { $hechos.Add($n2.ToString() + " proceso(s) detenido(s)") }
+        }
+      }
+      if ($accion -cin @("abrir_programa", "reiniciar_programa") -and $entrada.reiniciar_script) {
+        $script1 = [string]$entrada.reiniciar_script
+        $corre = [bool](Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { [string]$_.CommandLine -like ("*" + $script1 + "*") })
+        if (-not $corre) { Lanzar-Oculto ("-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"" + (Join-Path $Kit $script1) + "`""); $hechos.Add("'" + $script1 + "' lanzado") }
+        else { $hechos.Add("'" + $script1 + "' ya estaba corriendo") }
+      }
+      if ($hechos.Count -eq 0) { Responder $id $false ("el catalogo no define como " + $accion + " el programa '" + $programa + "' en esta PC") }
+      else { Responder $id $true ($programa + ": " + ($hechos -join "; ")) }
     }
     "captura" {
       Add-Type -AssemblyName System.Windows.Forms

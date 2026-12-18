@@ -111,6 +111,7 @@ if (-not $vlc) {
   $vlc = Pan-Buscar-Vlc
 }
 if ($vlc) { Bien ("VLC listo: " + $vlc) } else { Falta "VLC no esta instalado y no se pudo instalar: sin el no hay reproduccion de videos" }
+Paso "Preferencias de VLC (sin aviso de version nueva ni de privacidad)" { [void](Pan-Escribir-Vlcrc) }
 
 # 4) Copiar el kit, migrar datos viejos, permisos y accesos
 Paso "1 Copiar el kit, migrar datos y crear accesos" { & "$PSScriptRoot\1 crear accesos y arranque automatico.ps1" -Silencioso }
