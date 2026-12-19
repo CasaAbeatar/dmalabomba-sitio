@@ -461,8 +461,8 @@ export function describirEstado(estado, mensaje) {
     pendiente: { final: false, clase: 'espera', chip: 'Por enviar a Hacienda', texto: 'Cobro registrado. Se enviará a Hacienda en un momento. Este aviso cambia solo cuando Hacienda responda.' },
     enviado: { final: false, clase: 'espera', chip: 'Enviado a Hacienda', texto: 'Cobro registrado. Se envió a Hacienda y se espera su respuesta. Este aviso cambia solo cuando Hacienda responda.' },
     aceptado: { final: true, clase: 'ok', chip: 'Aceptado por Hacienda', texto: 'Cobro registrado. Hacienda aceptó el comprobante.' },
-    rechazado: { final: true, clase: 'mal', chip: 'Rechazado por Hacienda', texto: 'Cobro registrado, pero Hacienda no aceptó el comprobante.' + (motivo ? ' Motivo: ' + motivo : '') + ' Avise a un administrador; el documento queda en «Anular y reimprimir».' },
-    error: { final: false, clase: 'mal', chip: 'No se pudo enviar', texto: 'Cobro registrado, pero todavía no se pudo enviar a Hacienda.' + (motivo ? ' Motivo: ' + motivo : '') + ' No repita el cobro. Para mandarlo otra vez a Hacienda abra «Anular y reimprimir» y toque «Reenviar a Hacienda», o avise a un administrador.' },
+    rechazado: { final: true, clase: 'mal', chip: 'Rechazado por Hacienda', texto: 'Cobro registrado, pero Hacienda no aceptó el comprobante.' + (motivo ? ' Motivo: ' + motivo : '') + ' Avise a un administrador; el documento queda en «Anular, reimprimir y enviar».' },
+    error: { final: false, clase: 'mal', chip: 'No se pudo enviar', texto: 'Cobro registrado, pero todavía no se pudo enviar a Hacienda.' + (motivo ? ' Motivo: ' + motivo : '') + ' No repita el cobro. Para mandarlo otra vez a Hacienda abra «Anular, reimprimir y enviar» y toque «Reenviar a Hacienda», o avise a un administrador.' },
   };
   return { estado: e, motivo, ...(ESTADOS_TXT[e] || ESTADOS_TXT.pendiente) };
 }

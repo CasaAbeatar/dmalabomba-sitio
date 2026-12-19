@@ -19,7 +19,7 @@
 //   orden         posición dentro de su grupo
 //   insignia(app) opcional: devuelve null, un texto («1 por responder») o { texto, urgente } para mostrar en la tarjeta sin entrar
 //   soloAdmin     opcional: solo para administradores. A quien no lo es (el cajero) la tarjeta NO le aparece (no sale en gris) y, si escribe la dirección a mano, vuelve al inicio.
-//                 TODO el grupo «admin» y la pantalla de Administración llevan soloAdmin: la persona de caja ve solo Facturación, Anular y reimprimir, Clientes y Apertura y cierre de caja.
+//                 TODO el grupo «admin» y la pantalla de Administración llevan soloAdmin: la persona de caja ve solo Facturación, Anular, reimprimir y enviar, Clientes y Apertura y cierre de caja.
 //                 Ocultar la tarjeta no protege los datos: la base de datos exige además el permiso de administrador en las funciones de estos módulos.
 //   destacado     opcional: tarjeta roja (la acción principal)
 //   pantalla      opcional: en lugar de `cargar`, una pantalla que arma main.js con los módulos del grupo (solo 'admin')
@@ -64,7 +64,7 @@ function insigniaAlertasHacienda(app) {
 export const MODULOS = [
   // Inicio: los cinco módulos principales, en este orden (3 arriba y 2 más anchos abajo en pantalla ancha; una columna en celular)
   { id: 'caja', emite: true, titulo: 'Facturación', descripcion: 'Cobrar una venta, cuentas en espera, para llevar y express', grupo: 'principal', ruta: 'facturar', icono: 'facturar', orden: 10, destacado: true, cargar: () => import('./m_caja.js') },
-  { id: 'anular', emite: true, alias: ['documentos'], titulo: 'Anular y reimprimir', descripcion: 'Anular una factura o tiquete, o volver a imprimirlo', grupo: 'principal', ruta: 'anular', icono: 'impresora', orden: 20, cargar: () => import('./m_documentos.js') },
+  { id: 'anular', emite: true, alias: ['documentos'], titulo: 'Anular, reimprimir y enviar', descripcion: 'Anular una factura o tiquete, volver a imprimirlo o enviarlo por WhatsApp', grupo: 'principal', ruta: 'anular', icono: 'impresora', orden: 20, cargar: () => import('./m_documentos.js') },
   { id: 'clientes', titulo: 'Clientes', descripcion: 'Buscar, agregar o corregir clientes', grupo: 'principal', ruta: 'clientes', icono: 'personas', orden: 30, cargar: () => import('./m_clientes.js') },
   { id: 'turno', emite: true, alias: ['admin/cierre', 'cierre'], titulo: 'Apertura y cierre de caja', descripcion: 'Abrir la caja, contar el efectivo y cerrar el turno', grupo: 'principal', ruta: 'turno', icono: 'caja', orden: 40, cargar: () => import('./m_turno.js') },
   // Administración: su descripción sale de los módulos del grupo «admin» y su insignia es la primera que tenga alguno de ellos

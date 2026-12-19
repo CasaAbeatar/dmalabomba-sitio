@@ -1,4 +1,4 @@
-// Anular y reimprimir: una sola ventana con los documentos de Hoy, Ayer, Esta semana, Este mes, Mes pasado u Otro periodo (los mismos botones que Informes y Contable), buscador por número, cliente, cédula, estado o monto,
+// Anular, reimprimir y enviar: una sola ventana con los documentos de Hoy, Ayer, Esta semana, Este mes, Mes pasado u Otro periodo (los mismos botones que Informes y Contable), buscador por número, cliente, cédula, estado o monto,
 // y en cada fila los botones «Reimprimir» y «Anular». La lista se pinta por tandas («Mostrar más»): la búsqueda y los filtros actúan sobre todo lo cargado. Tocar la fila abre el detalle (estado en Hacienda, «Ya lo atendí», archivos, reenvíos).
 // La anulación con nota de crédito es la de m_anular.js; la impresión es la de imprimir.js.
 import { h, money, modal, toast, descargar, hoyCR, sumaDias, fechaHora, horaCorta, debounce, num, r2, nombrePropio, nombreLocal, traducirHacienda, campoBusqueda, TIPOS_SERVICIO, MEDIOS, TIPOS_ID } from './util.js';
@@ -69,7 +69,7 @@ const fraseReferencia = (d) => {
 
 export default {
   id: 'anular',
-  titulo: 'Anular y reimprimir',
+  titulo: 'Anular, reimprimir y enviar',
   async mount(root, app) {
     const est = { rango: 'hoy', desde: hoyCR(), hasta: hoyCR(), q: '', filtro: 'todos', tarifa: '', lista: [], cargando: false, error: null, turnoEstado: null, firma: null, pagina: 1,
       // La base entrega los documentos por tandas de 1 000, los más nuevos primero: base = la primera tanda, antiguos = lo que se cargó después con «Cargar los documentos más antiguos».
@@ -103,7 +103,7 @@ export default {
       est.filtro = 'problemas';
       if (pedido.desde && /^\d{4}-\d{2}-\d{2}$/.test(pedido.desde) && pedido.desde < est.hasta) { est.rango = 'otro'; est.desde = pedido.desde; }
     }
-    const alFinal = pedido?.foco === 'buscar'; // el botón rojo «Anular y reimprimir» del encabezado trae el cursor al buscador
+    const alFinal = pedido?.foco === 'buscar'; // el botón rojo «Anular, reimprimir y enviar» del encabezado trae el cursor al buscador
     const verDocumento = typeof pedido?.comprobante === 'string' ? pedido.comprobante : null; // «Me equivoqué» del cobro abre el documento recién emitido
     let detalleActual = null;
     let ultimaCarga = 0;
@@ -253,7 +253,7 @@ export default {
       } else if (modo === 'actualizar') { est.cargando = true; est.error = null; est.errorActualizar = null; est.firma = null; est.errorMas = null; est.avisoNuevos = null; pintar(); }
       if (silencioso) silenciosos++;
       try {
-        // Lo más reciente va arriba (igual que siempre en «Anular y reimprimir»): lo último que hizo la cajera se ve sin bajar
+        // Lo más reciente va arriba (igual que siempre en «Anular, reimprimir y enviar»): lo último que hizo la cajera se ve sin bajar
         if (est.rango === 'hoy') { const [d0, h0] = rangoDe('hoy'); if (d0 !== est.desde || h0 !== est.hasta) { [est.desde, est.hasta] = [d0, h0]; pintarControles(); } } // la caja se cerró o cambió el día mientras tanto
         // «Hoy» con un turno que abrió en un día anterior arranca en la hora de apertura
         const desdeTurno = est.rango === 'hoy' && turnoDeAyer() ? new Date(turnoDeAyer().abierto_en).getTime() : 0;
@@ -1294,7 +1294,7 @@ export default {
     pintarControles();
     cargarPropuestas();
     await cargar();
-    if (alFinal) buscador.focus(); // desde el botón rojo «Anular y reimprimir»: el cursor queda en el buscador
+    if (alFinal) buscador.focus(); // desde el botón rojo «Anular, reimprimir y enviar»: el cursor queda en el buscador
     if (verDocumento) abrirDetalle(verDocumento); // desde «Me equivoqué» del cobro: se abre el documento recién emitido
     // Los documentos cambian de estado solos (en cola, enviado, aceptado): «Hoy» se actualiza cada 20 segundos. Un mes entero pesa mucho más:
     // «Este mes» y «Otro periodo» se actualizan cada minuto y «Mes pasado» solo con el botón «Actualizar».

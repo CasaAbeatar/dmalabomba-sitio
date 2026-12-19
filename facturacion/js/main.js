@@ -559,7 +559,7 @@ function abrirAyudaSinRed() {
       ]),
       bloque('Cómo saber si ya se cobró', [
         'Cuando vuelva la conexión, vea si la cuenta sigue entre las cuentas abiertas: si sigue ahí, no se cobró.',
-        'Si ya no está, abra «Anular y reimprimir» y busque la venta: si aparece con su número, sí se cobró.',
+        'Si ya no está, abra «Anular, reimprimir y enviar» y busque la venta: si aparece con su número, sí se cobró.',
         'Si la cuenta dice que el cobro quedó en duda, toque «Revisar si se cobró» en esa cuenta antes de volver a cobrar.',
       ])),
     botones: [{ texto: 'Cerrar', clase: 'primario', onclick: (c) => c() }],
@@ -713,7 +713,7 @@ let veniaDe = null;
 function pintarVista(dest) {
   const tipo = tipoDe(dest);
   cab.dataset.vista = tipo;
-  cab.dataset.modulo = dest.id || ''; // en «Anular y reimprimir» el atajo «Anular factura» sobra: ya se está ahí (css/app.css lo oculta)
+  cab.dataset.modulo = dest.id || ''; // en «Anular, reimprimir y enviar» el atajo «Anular factura» sobra: ya se está ahí (css/app.css lo oculta)
   tituloEl.textContent = app.admin && (tipo === 'inicio' || tipo === 'admin') ? 'Hoy' : dest.titulo;
   const aAdmin = tipo === 'sub';
   volverEl.replaceChildren(h('span', { 'aria-hidden': 'true' }, '‹'), ' ', aAdmin ? 'Volver a Administración' : 'Volver al inicio');
@@ -852,7 +852,7 @@ function armarApp(reciente = false) {
       h('button.marca', { type: 'button', title: 'Ir al inicio', onclick: () => subir('inicio') }, h('img', { alt: 'La Bomba' })),
       tituloEl,
       h('div.cab-estado', h('span.estado-turno')),
-      // Atajo siempre visible: anular una factura no debe esconderse dentro de otra pantalla. Lleva a «Anular y reimprimir» con el cursor en el buscador.
+      // Atajo siempre visible: anular una factura no debe esconderse dentro de otra pantalla. Lleva a «Anular, reimprimir y enviar» con el cursor en el buscador.
       h('button.btn.cab-anular', { type: 'button', onclick: irAAnular }, 'Anular factura'),
       menuEl),
     // El administrador ve los avisos en la columna «Requiere atención» (shell.js); en el encabezado solo queda la banda de sin conexión. La persona de caja sigue como antes.
@@ -883,7 +883,7 @@ function arrancarAvisoBateria() {
 }
 function quitarAvisoBateria() { bateriaAviso?.destruir(); bateriaAviso = null; }
 function irAAnular() {
-  // Si ya está en «Anular y reimprimir», basta con llevar el cursor al buscador y no se pierde lo que se ve
+  // Si ya está en «Anular, reimprimir y enviar», basta con llevar el cursor al buscador y no se pierde lo que se ve
   const b = app.moduloActual?.id === 'anular' ? document.getElementById('anular-buscar') : null;
   if (b) { b.focus(); b.select?.(); return; }
   app.ir('anular', { foco: 'buscar' });

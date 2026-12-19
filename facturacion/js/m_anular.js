@@ -1,4 +1,4 @@
-// Anular con nota de crédito: la ventana de motivos, la confirmación y el resultado. La usa la ventana «Anular y reimprimir» (m_documentos.js),
+// Anular con nota de crédito: la ventana de motivos, la confirmación y el resultado. La usa la ventana «Anular, reimprimir y enviar» (m_documentos.js),
 // tanto desde el botón «Anular» de cada fila como desde el detalle de un documento. Ya no es un módulo con lista propia.
 // Anular = nota de crédito por el total que referencia el documento original (código 01 «Anula documento de referencia», que en pantalla se llama
 // «Anulación total») y la razón escrita, como exige Hacienda. El documento original no se borra.

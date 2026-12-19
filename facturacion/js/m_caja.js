@@ -15,7 +15,6 @@ import { flotanteSinpe } from './sinpe_flotante.js';
 import { TARIFAS_IVA, tarifaDeLinea, desgloseIva, tarifaHabitual } from './iva.js';
 import { infoActividad, textoActividad } from './actividades.js';
 import { ordenarMenu } from './orden_menu.js';
-import { enviarPorWhatsappDeCaja } from './m_whatsapp_factura.js';
 import { h, money, money0, alinearColones, num, leerNumero, toast, modal, pedir, confirmar, conBoton, esqueleto, bloqueError, nombreLocal, textoDeError, TIPOS_SERVICIO, TIPOS_DOC, TIPOS_ID, MEDIOS, describirEstado, traducirHacienda, numeroDoc, nombrePropio } from './util.js';
 
 const CSS_URL = new URL('../css/caja.css', import.meta.url).href;
@@ -103,7 +102,7 @@ function describirCobro(estado, mensaje) {
     // El código -37 (provincia, cantón o distrito del emisor) es solo un aviso: no es la causa del rechazo, así que no se mezcla con el motivo real
     const causas = items.filter((i) => i.codigo !== '-37');
     if (causas.length && causas.length < items.length) {
-      return { ...d, texto: 'Cobro registrado, pero Hacienda no aceptó el comprobante. Motivo: ' + causas.map((i) => i.texto).join(' ') + ' Avise a un administrador; el documento queda en «Anular y reimprimir».' };
+      return { ...d, texto: 'Cobro registrado, pero Hacienda no aceptó el comprobante. Motivo: ' + causas.map((i) => i.texto).join(' ') + ' Avise a un administrador; el documento queda en «Anular, reimprimir y enviar».' };
     }
   }
   return d;
@@ -157,7 +156,7 @@ function avisoCobroSinCaja(comp, app, aviso) {
       impEstado,
       h('div.botones',
         h('button.btn.primario.grande', { type: 'button', onclick: () => imprimir(aj.formato === 'carta' ? 'carta' : 'tiquete') }, aj.formato === 'carta' ? 'Imprimir hoja carta o PDF' : 'Imprimir en rollo de ' + aj.papel + ' mm'),
-        h('button.btn', { type: 'button', onclick: () => app.ir('anular', comp.id ? { comprobante: String(comp.id) } : null) }, 'Ver en «Anular y reimprimir»'))),
+        h('button.btn', { type: 'button', onclick: () => app.ir('anular', comp.id ? { comprobante: String(comp.id) } : null) }, 'Ver en «Anular, reimprimir y enviar»'))),
     botones: [{ texto: 'Cerrar', clase: 'primario', onclick: (c) => c() }] });
   if (aj.auto) imprimir(aj.formato === 'carta' ? 'carta' : 'tiquete');
 }
@@ -1358,7 +1357,7 @@ export default {
         const num0 = numeroDe(reemplazo.consecutivo);
         const est = reemplazo.estado_nota_credito;
         const nota = est === 'aceptado' ? 'La nota de crédito que anuló el comprobante anterior ya fue aceptada por Hacienda.'
-          : est === 'error' ? 'La nota de crédito que anuló el comprobante anterior no se pudo enviar a Hacienda. Esta venta se puede cobrar igual; conviene revisar esa nota en «Anular y reimprimir».'
+          : est === 'error' ? 'La nota de crédito que anuló el comprobante anterior no se pudo enviar a Hacienda. Esta venta se puede cobrar igual; conviene revisar esa nota en «Anular, reimprimir y enviar».'
             : est === 'enviado' || est === 'pendiente' ? 'La nota de crédito que anuló el comprobante anterior todavía está en camino a Hacienda. Esta venta se puede cobrar igual.' : '';
         avisoRep.replaceChildren(...[
           h('strong', reemplazo.sustituye_rechazado ? (num0 ? `Esta venta sustituye al comprobante N.° ${num0}, que Hacienda rechazó` : 'Esta venta sustituye a un comprobante que Hacienda rechazó') : num0 ? `Esta venta reemplaza al comprobante N.° ${num0}` : 'Esta venta reemplaza a un comprobante anulado'),
@@ -1953,12 +1952,8 @@ export default {
       const msgEstado = h('p.tenue-linea');
       const estadoBox = h('div.estado-caja', chip);
       const impEstado = h('p.tenue-linea', { role: 'status', hidden: true });
-      // 16 dic 2026 (decisión de Emil): «Enviar por WhatsApp» está SIEMPRE en «Cobro listo», desde el momento uno y con la impresión bien o mal, porque el cliente puede pedir la factura aunque ya tenga el impreso.
-      // No espera a Hacienda: el PDF y el XML firmado salen al instante y la respuesta de Hacienda sale sola cuando Hacienda responda (lo explica la ventana de envío). Solo si Hacienda rechaza el documento se apaga, porque ya no es válido.
-      // No pregunta si el cliente tiene WhatsApp.
-      const waNota = h('p.tenue-linea.msg-mal', { id: 'cobro-wa-nota', role: 'status', hidden: true }, '«Enviar por WhatsApp» no está disponible: Hacienda no aceptó este comprobante.');
-      const btnWhats = h('button.btn.wa-caja', { type: 'button', 'aria-describedby': 'cobro-wa-nota', onclick: () => enviarPorWhatsappDeCaja(comp, { titulo: (TIPOS_DOC[comp.tipo_doc] || 'Comprobante') + (numeroDoc(comp.consecutivo) ? ' N.° ' + numeroDoc(comp.consecutivo) : '') }) }, 'Enviar por WhatsApp');
-      const pintarWhats = (estado) => { const rechazado = estado === 'rechazado'; btnWhats.disabled = rechazado; waNota.hidden = !rechazado; };
+      // 18 dic 2026 (decisión de Emil): «Enviar por WhatsApp» se quitó de «Cobro listo»; queda únicamente en «Anular, reimprimir y enviar»,
+      // junto con Anular y Reimprimir, en la fila de cada documento (m_documentos.js).
       // Los textos salen de describirCobro (describirEstado de util.js más el caso «aceptado con aviso»): nunca dicen que algo "ya está" si la base no lo sabe
       const pintarEstado = (c) => {
         const d = describirCobro(c.estado, c.mensaje);
@@ -1969,7 +1964,6 @@ export default {
         // 13 dic 2026: el estado de Hacienda solo se muestra si hay algo que hacer (rechazo, error o aceptado con aviso); si todo va normal no se dice nada
         const importante = d.clase === 'mal' || /con aviso/i.test(d.chip);
         chip.hidden = msgEstado.hidden = estadoBox.hidden = !importante;
-        pintarWhats(d.estado);
       };
       pintarEstado(comp);
       // Consulta el estado cada 4 segundos hasta que Hacienda responda o se cierre esta ventana
@@ -2016,8 +2010,7 @@ export default {
         estadoBox, msgEstado, impEstado,
         h('div.botones',
           // Si la impresión automática está apagada (su valor de fábrica en el celular), lo primero es entregar el comprobante: «Imprimir» va primero y destacado, y «Cerrar» pasa a segundo
-          ...(aj.auto ? [btnNueva, btnReintento, btnWhats] : [btnImprimir, btnNueva, btnWhats])),
-        waNota);
+          ...(aj.auto ? [btnNueva, btnReintento] : [btnImprimir, btnNueva])));
       const mo = modal({ titulo: 'Cobro listo', contenido, ancho: 520, alCerrar: () => { abierto = false; dejarDeVigilar(); if (vivo && buscador && fino()) buscador.inp.focus(); } });
       cerrarM = mo.cerrar;
       if (aj.auto) imprimir(fmtPrincipal);
@@ -2026,7 +2019,7 @@ export default {
     }
 
     /* ---------- Arranque ---------- */
-    // «Hacer la venta de nuevo en Caja» (Anular y reimprimir) deja en sessionStorage['fx.caja.abrir'] el id de la cuenta nueva que se creó con
+    // «Hacer la venta de nuevo en Caja» (Anular, reimprimir y enviar) deja en sessionStorage['fx.caja.abrir'] el id de la cuenta nueva que se creó con
     // las mismas líneas. Se lee UNA sola vez (y se borra al leerla), se deja como cuenta activa y, si no se pudo abrir, se avisa con palabras.
     const CLAVE_ABRIR = 'fx.caja.abrir';
     let pedida = null; // id pedido, mientras no se abra la caja o no se haya podido leer
@@ -2054,7 +2047,7 @@ export default {
       } catch (e) {
         const crudo = String(e?.message || '');
         const claro = /uuid|invalid input/i.test(crudo) ? 'El número de la cuenta no es válido.' : (crudo || 'No se sabe el motivo.');
-        avisoApertura = { ok: false, texto: (/[.!?]$/.test(claro) ? claro : claro + '.') + ' Busque la cuenta nueva entre las cuentas abiertas, o repita la corrección desde «Anular y reimprimir».' };
+        avisoApertura = { ok: false, texto: (/[.!?]$/.test(claro) ? claro : claro + '.') + ' Busque la cuenta nueva entre las cuentas abiertas, o repita la corrección desde «Anular, reimprimir y enviar».' };
         await elegirInicial();
       }
     }
