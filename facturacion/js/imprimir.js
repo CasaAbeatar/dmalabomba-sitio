@@ -733,6 +733,19 @@ export async function imprimirComprobante(comprobanteId, { formato, copias } = {
   await imprimirNodos(nodos, { tipo: formato, papel: aj.papel, hoja: aj.hoja, titulo: nombre, fuentes: formato === 'carta' });
 }
 
+// Hoja carta para el envío por WhatsApp (17 dic 2026, decisión de Emil: lo que sale por WhatsApp es siempre lo mismo que imprime el facturador).
+// El servidor le pide a un navegador sin cabeza que abra una página con esta función y los datos del comprobante (los mismos que devuelve api.comprobante,
+// con la sociedad en c.sociedad y el documento original de una nota en c.original) y la guarde como PDF. Usa el mismo nodoCarta y el mismo css que la impresión:
+// si se cambia el formato de la hoja carta aquí, cambia también el PDF de WhatsApp, sin tocar nada más.
+export const CSS_PAGINA_CARTA = cssPagina({ tipo: 'carta', hoja: 'carta' });
+export async function cartaParaPdf(c, raiz = document.body) {
+  const m = modeloComprobante(c);
+  const logo = await logoDataUri(m.soc.codigo);
+  raiz.append(nodoCarta(m, { logo, copia: null }));
+  await esperarRecursos(document, raiz);
+  return { tipo: m.tipo, consecutivo: m.consecutivo };
+}
+
 // Para reimprimir un comprobante ya emitido.
 // Cajera (admin=false): sale directo el tiquete de rollo, sin preguntar nada: la caja no está conectada a una computadora normal.
 // Administrador (admin=true): pregunta si se quiere el tiquete de rollo o la factura carta, porque se conecta desde cualquier parte.

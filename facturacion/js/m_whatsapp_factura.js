@@ -1,6 +1,5 @@
 // «Enviar por WhatsApp»: una ventana para mandar al cliente la factura desde que se emite (sin esperar a Hacienda). La puede usar cualquier persona de la empresa (también caja).
-// Se elige qué mandar con DOS botones, sin pasos extra: «Enviar solo el PDF» (lo más común, va primero y destacado) y «Enviar PDF y los dos XML». El PDF sale de inmediato; con los XML, el XML firmado sale ya
-// y la respuesta de Hacienda sale sola, al mismo número, cuando Hacienda responda (la ventana muestra qué salió y qué falta, y se actualiza sola mientras algo espera).
+// Desde el 17 dic 2026 (orden de Emil, por Meta) por WhatsApp solo se manda el PDF: un solo botón, «Enviar el PDF». Los XML se entregan por correo. La ventana muestra qué salió y se actualiza sola mientras algo espera.
 // Se ve el número que recibe y el número de la empresa desde el que sale (con el de gerencia solo si está activado como respaldo).
 // No muestra totales ni montos. La función de borde decide los frenos (un solo envío por factura, topes, ambiente de pruebas); aquí solo se explican en palabras.
 import { h, modal, toast } from './util.js';
@@ -23,14 +22,12 @@ export async function enviarPorWhatsapp(c, { titulo = '', repintar } = {}) {
   const campo = h('input.wa-tel', { type: 'tel', inputmode: 'tel', autocomplete: 'off', placeholder: '8888-8888', value: prep.telefono_cliente || '', 'aria-label': 'Número de WhatsApp del cliente' });
   const error = h('div.error-caja', { hidden: true, role: 'alert' });
   const aviso = h('p.tenue.wa-aviso', { hidden: true });
-  const previo = prep.ultimo ? h('p.wa-previo', prep.ultimo.solo_pdf ? `El PDF de esta factura ya se mandó el ${prep.ultimo.fecha} al ${prep.ultimo.telefono}. Si el cliente ahora quiere los XML, toque «Enviar PDF y los dos XML»: se mandan solo los XML, sin repetir el PDF.` : `Esta factura ya se mandó el ${prep.ultimo.fecha} al ${prep.ultimo.telefono}.`) : null;
+  const previo = prep.ultimo ? h('p.wa-previo', `Esta factura ya se mandó el ${prep.ultimo.fecha} al ${prep.ultimo.telefono}.`) : null;
   const lista = h('ul.wa-lista');
   const desde = prep.desde ? h('p.wa-desde', `Sale desde el WhatsApp ${prep.desde.es_respaldo ? 'de gerencia' : 'de la empresa'}: ${prep.desde.numero}.`) : null;
   const respaldo = prep.desde?.es_respaldo ? h('div.error-caja.wa-respaldo', 'Se está usando el número de gerencia como respaldo: el cliente verá el mensaje llegar desde ese número.') : null;
   const modoTxt = prep.modo === 'simulado' ? h('p.tenue.wa-aviso', 'Modo de prueba: se arman los archivos y se guarda el registro, pero no se envía nada al cliente.') : prep.modo === 'prueba' ? h('p.tenue.wa-aviso', 'Modo de prueba: solo se envía a los números de prueba.') : null;
-  const btnPdf = h('button.btn.primario', { type: 'button', onclick: () => enviar('pdf') }, 'Enviar solo el PDF');
-  const btnCompleto = h('button.btn', { type: 'button', onclick: () => enviar('completo') }, 'Enviar PDF y los dos XML');
-  const sinXml = prep.xml_listo === false ? h('p.tenue.wa-aviso', 'Los XML todavía no están listos (el comprobante se está firmando). Por ahora se puede mandar el PDF.') : null;
+  const btnPdf = h('button.btn.primario', { type: 'button', onclick: () => enviar('pdf') }, 'Enviar el PDF');
   const btnReintentar = h('button.btn', { type: 'button', hidden: true, onclick: () => reintentar() }, 'Reintentar lo que falta');
 
   function pintarLista(r) {
@@ -47,11 +44,9 @@ export async function enviarPorWhatsapp(c, { titulo = '', repintar } = {}) {
     if ((!esperando || cerrado) && reloj) { clearInterval(reloj); reloj = null; }
   }
   function pintar() {
-    btnPdf.disabled = enVuelo; btnCompleto.disabled = enVuelo || prep.xml_listo === false; btnReintentar.disabled = enVuelo; campo.disabled = enVuelo;
+    btnPdf.disabled = enVuelo; btnReintentar.disabled = enVuelo; campo.disabled = enVuelo;
     const todos = confirmar ? ' de todos modos' : '';
-    const completa = confirmar && !prep.ultimo?.solo_pdf; // si antes solo se mandó el PDF, completar con los XML no es un reenvío
-    btnPdf.textContent = enVuelo ? 'Enviando…' : 'Enviar solo el PDF' + todos;
-    btnCompleto.textContent = enVuelo ? 'Enviando…' : 'Enviar PDF y los dos XML' + (completa ? ' de todos modos' : '');
+    btnPdf.textContent = enVuelo ? 'Enviando…' : 'Enviar el PDF' + todos;
   }
   // Junta lo que ya salió a ESTE número en todos los envíos de la factura (por ejemplo, el PDF de un envío y los XML de otro): de cada archivo se muestra el estado más reciente.
   const juntar = (envios) => {
@@ -103,9 +98,9 @@ export async function enviarPorWhatsapp(c, { titulo = '', repintar } = {}) {
     contenido: h('div.wa-factura',
       h('p', [titulo, nombre].filter(Boolean).join(' · ') || 'Documento'),
       h('label.etq', '¿A qué número de WhatsApp se envía?', campo),
-      h('p.tenue', 'Elija qué mandar. El PDF sale en el momento. Con los dos XML, el XML firmado también sale ya y la respuesta de Hacienda sale sola cuando Hacienda responda.'),
-      desde, respaldo, modoTxt, sinXml, previo, aviso, error, lista) });
-  m.el.append(h('div.modal-pie.wa-pie', btnReintentar, btnCompleto, btnPdf)); // «Cerrar» ya está arriba: una sola
+      h('p.tenue', 'Se envía la factura en PDF, en el momento. Los XML no van por WhatsApp.'),
+      desde, respaldo, modoTxt, previo, aviso, error, lista) });
+  m.el.append(h('div.modal-pie.wa-pie', btnReintentar, btnPdf)); // «Cerrar» ya está arriba: una sola
   pintar();
   campo.focus();
   await verEstado();
