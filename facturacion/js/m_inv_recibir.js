@@ -1248,7 +1248,11 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
     // «₡» en su propia columna y las cifras alineadas a la derecha (mismo estilo que el resto del texto)
     const monto = (txt, sufijo) => h('span.rc-mon', h('i', '₡'), h('b', String(txt).replace(/^-?₡/, '')), sufijo ? h('small', sufijo) : null);
     function pintarFila() {
-      const nom = art && !enColones() ? limpiaNombre(art.nombre) : ia && ia.articulo && !enColones() ? ia.articulo : nombreBonito;
+      // 23 dic 2026 (Emil): si la persona ya contestó «¿Qué es?» con «producto nuevo» (art queda null a propósito),
+      // el nombre del botón debe ser el de esa respuesta elegida, nunca la propuesta de Claude (que puede seguir
+      // señalando el artículo que la persona descartó). La propuesta nunca gana sobre lo que la persona decidió.
+      const nom = queSel && queSel.tipo === 'rubro' ? nombreBonito
+        : art && !enColones() ? limpiaNombre(art.nombre) : ia && ia.articulo && !enColones() ? ia.articulo : nombreBonito;
       // Si el PDF contradice el empaque que dice el nombre (8U y el PDF cobra unidades sueltas), no se repite el empaque del nombre en la fila
       const presTxt = pdfOk && pdf.difiere ? pres.texto.split(' · ').filter((x) => !/^(caja|bolsa|fardo|bulto|paquete|empaque) de \d+$/.test(x)).join(' · ') : pres.texto;
       const c = costoCalculado();
