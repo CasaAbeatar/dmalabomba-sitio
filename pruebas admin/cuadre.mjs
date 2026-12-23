@@ -13,6 +13,8 @@ for (const [perfil, vista, tactil] of [['pc', { width: 1366, height: 900 }, fals
   const { ctx, pag, errores } = await nuevaPagina(nav, vista, tactil);
   await pag.goto('http://127.0.0.1:8131/facturacion/index.html', { waitUntil: 'load' });
   await pag.waitForTimeout(800);
+  await pag.addStyleTag({ url: '/facturacion/css/recibir.css' });
+  await pag.waitForTimeout(500);
   await pag.evaluate(async ({ bien, mal }) => {
     const { panelCuadre } = await import('/facturacion/js/m_inv_recibir.js');
     const cont = document.createElement('div'); cont.id = 'prueba-cuadre'; cont.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#FBF5E9;padding:16px;overflow:auto';
