@@ -224,6 +224,11 @@ export default {
     let vivo = true;
     let pantalla = null; // pantalla del cliente (módulo aparte y opcional; si falla o no hay pantalla emparejada, no pasa nada)
     import('./pantalla_emisor.js').then((m) => { if (vivo) { pantalla = m.iniciar(app); pantalla.cuenta(cur); } }).catch(() => {});
+    let pedidosWeb = null; // aviso de pedidos nuevos por WhatsApp/web (módulo aparte y opcional; si falla, la caja ni se entera)
+    import('./m_pedidos_web.js').then((m) => {
+      if (!vivo) return;
+      pedidosWeb = m.iniciar(app, { abrirCuenta: async (id) => { await accion(async () => { cur = await api.venta(id); guardarActiva(); }); repintar(); cambiarVista('cuenta'); } });
+    }).catch(() => {});
     document.body.classList.add('fx-caja');
     /* ---------- Estado ---------- */
     let catalogo = { cajones: [], productos: [] };
@@ -2153,6 +2158,7 @@ export default {
       vivo = false;
       quitarSinpeFija(); document.removeEventListener('app:sinpe-bandera', alBanderaSinpe);
       pantalla?.detener();
+      pedidosWeb?.detener();
       timers.forEach(clearInterval);
       roCajones?.disconnect(); roCajones = null;
       ['--cab-h', '--bus-h', '--cajones-h', '--opc-h', '--barra-h'].forEach((v) => document.documentElement.style.removeProperty(v));
