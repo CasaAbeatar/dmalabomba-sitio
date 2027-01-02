@@ -1,10 +1,10 @@
-// Datos propios de la ventana «Anular y reimprimir» y del aviso del encabezado (no se edita api.js).
+// Datos propios de la ventana «Anular, reimprimir y enviar» y del aviso del encabezado (no se edita api.js).
 // Funciones SQL usadas (ver /home/claude/facturador/sql/05_documentos.sql):
 //   fx_documentos(p_soc, p_desde, p_hasta)  -> comprobantes del rango en orden cronológico, con el vínculo factura <-> nota de crédito
 //   fx_documentos_pagina(p_soc, p_desde, p_hasta, p_limite, p_desplazamiento) -> { documentos, total, hay_mas, siguiente_desplazamiento }: lo mismo por tandas de hasta 1 000, el más nuevo primero (fx_23b)
 //   fx_comprobante_nc(p_id)                 -> nota de crédito vigente (no rechazada) de un comprobante, o null
 //   fx_alertas(p_soc)                       -> { rechazados, pendientes, pendientes_demorados, recepcion_por_responder, recepcion_vencen_pronto, ultimos[] } (contrato 3 y 2B)
-//   fx_alerta_atender(p_comprobante, p_nota) -> marca un documento rechazado como atendido: sale del aviso rojo, NO de Anular y reimprimir ni de Informes (contrato 2B)
+//   fx_alerta_atender(p_comprobante, p_nota) -> marca un documento rechazado como atendido: sale del aviso rojo, NO de Anular, reimprimir y enviar ni de Informes (contrato 2B)
 //   fx_venta_clonar(p_venta)                -> cuenta nueva abierta con las líneas de una venta anulada o rechazada; misma forma que fx_venta (contrato 2B)
 //   fx_venta_clonar_con_cliente(p_venta, p_cliente) -> lo mismo, pero la cuenta nueva queda con el cliente elegido (un tiquete no guarda cliente); sql/21h
 //   fx_comprobante_saldos(p_id)             -> qué se le puede hacer a una factura o tiquete (admite_anulacion, motivo_no_anulacion), sus notas (notas[], con viva) y sus saldos (CONTRATO_NC_SQL.md, sección 2.1)
@@ -257,7 +257,7 @@ async function alertasDeReserva(soc) {
   const pendientes = docs.filter((d) => ['pendiente', 'enviado', 'error'].includes(d.estado) && ahora - new Date(d.fecha_emision).getTime() > MIN_PENDIENTE * 60000);
   const ultimos = [...rechazados, ...pendientes].sort((a, b) => new Date(b.fecha_emision) - new Date(a.fecha_emision)).slice(0, 5).map((d) => ({
     id: d.id, numero: numeroDoc(d.consecutivo), estado: d.estado,
-    mensaje: d.estado === 'rechazado' ? (traducirHacienda(d.mensaje).resumen || 'Hacienda no lo aceptó.') : (d.estado === 'error' ? 'No se pudo enviar a Hacienda. No se reenvía solo: abra «Anular y reimprimir» y toque «Reenviar a Hacienda».' : 'Todavía no llegó a Hacienda. El sistema lo intentará de nuevo solo.'),
+    mensaje: d.estado === 'rechazado' ? (traducirHacienda(d.mensaje).resumen || 'Hacienda no lo aceptó.') : (d.estado === 'error' ? 'No se pudo enviar a Hacienda. No se reenvía solo: abra «Anular, reimprimir y enviar» y toque «Reenviar a Hacienda».' : 'Todavía no llegó a Hacienda. El sistema lo intentará de nuevo solo.'),
   }));
   return { rechazados: rechazados.length, pendientes: pendientes.length, recepcion_por_responder: null, recepcion_vencen_pronto: null, ultimos, desde, fuente: 'reserva' };
 }
