@@ -1528,11 +1528,18 @@ export async function abrirFactura(ctx, clave, { previa = null, recibirSugeridas
       const id = art.id;
       if (!refCosto.has(id)) {
         refCosto.set(id, null);
-        refProm.set(id, inv.costoReferencia(id).then((r) => { refCosto.set(id, r || { hay: false }); if (art && art.id === id) revisarCosto(costoCalculado()); }).catch(() => { refCosto.set(id, { hay: false }); }));
-        return;
+        refProm.set(id, inv.costoReferencia(id).then((r) => { refCosto.set(id, r || { hay: false }); }).catch(() => { refCosto.set(id, { hay: false }); }));
       }
       const r = refCosto.get(id);
-      if (!r || !r.hay) return;
+      if (!r) {
+        // 1 ene 2027 (bug corregido): antes, solo la primera línea que pedía la referencia de un artículo quedaba enganchada para repintarse cuando llegara;
+        // cualquier otra línea de la misma factura con el MISMO artículo (frecuente en facturas de Femsa con líneas hermanas) se quedaba con el semáforo
+        // a medio calcular para siempre y nunca entraba en «Recibir las listas», aunque se viera verde. Ahora cada línea que pide la referencia se
+        // re-revisa sola cuando la respuesta (compartida, una sola llamada por artículo) llega, sin importar quién la pidió primero.
+        refProm.get(id).then(() => { if (art && art.id === id) revisarCosto(costoCalculado()); });
+        return;
+      }
+      if (!r.hay) return;
       let t = '';
       const v = Number(r.precio_venta_sin_iva);
       if (v > 0) { const pc = c / v * 100; relEl.textContent = 'Se vende a ' + money(v) + ' sin IVA y entra a ' + money(c) + ' sin IVA: el costo es el ' + num(pc, 0) + ' % del precio de venta' + (!banda ? '.' : pc >= banda.min && pc <= banda.max ? ' (relación normal).' : ' (fuera de lo normal, revise).'); relEl.hidden = false; }
